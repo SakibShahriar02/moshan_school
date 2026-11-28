@@ -5,15 +5,19 @@ export function Card({ children, className }: { children: ReactNode; className?:
   return <div className={cn('rounded-xl bg-white shadow-sm border border-gray-200', className)}>{children}</div>
 }
 export function CardHeader({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+  // On phones the header stacks: title on top, action (e.g. the Add button)
+  // full-width below it, instead of squeezing title, subtitle and button
+  // into one row. From sm up it is the usual side-by-side layout.
   return (
-    <div className="flex items-start justify-between px-5 py-4 border-b border-gray-100">
-      <div><h2 className="text-lg font-semibold text-navy-700">{title}</h2>{sub && <p className="text-sm text-gray-500">{sub}</p>}</div>
+    <div className="flex flex-col gap-3 px-5 py-4 border-b border-gray-100 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0"><h2 className="text-lg font-semibold text-navy-700">{title}</h2>{sub && <p className="text-sm text-gray-500">{sub}</p>}</div>
       {action}
     </div>
   )
 }
 export function Btn({ className, ...p }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button {...p} className={cn('inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50', className)} />
+  // Taller on phones (40px touch target), standard height from sm up.
+  return <button {...p} className={cn('inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50 sm:py-2', className)} />
 }
 export function BtnGhost({ className, ...p }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} className={cn('inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50', className)} />
