@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fetchTable, insertRow, deleteRow } from '../lib/api'
 import { supabase } from '../lib/supabase'
-import { Card, CardHeader, Btn, Input, Select, Empty, Loading } from '../components/ui'
+import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading } from '../components/ui'
+import Drawer from '../components/Drawer'
 
 interface Profile { id: string; full_name: string; email: string }
 interface Assignment { id: string; teacher_id: string; class_id: string; subject_id: string; classes?: { name: string }; subjects?: { name: string } }
@@ -22,21 +23,28 @@ export default function Teachers() {
   const [newPassword, setNewPassword] = useState('')
   const [adding, setAdding] = useState(false)
   const [addedMsg, setAddedMsg] = useState<string | null>(null)
+  const [drawer, setDrawer] = useState<'teacher' | 'assign' | null>(null)
 
   async function load() {
     setLoading(true)
     try {
-      const [p, c, s, a] = await Promise.all([
+      const [p, c, s, a, r] = await Promise.all([
         fetchTable<Profile>('profiles'),
         fetchTable<{ id: string; name: string }>('classes'),
         fetchTable<{ id: string; name: string }>('subjects'),
         fetchTable<Assignment>('teacher_assignments'),
+        fetchTable<{ user_id: string; role: string }>('user_roles'),
       ])
-      setTeachers(p); setClasses(c); setSubjects(s); setAssignments(a)
+      // Only profiles with the teacher role (admins and head teachers are not teachers).
+      const teacherIds = new Set(r.filter((x) => x.role === 'teacher').map((x) => x.user_id))
+      setTeachers(p.filter((x) => teacherIds.has(x.id))); setClasses(c); setSubjects(s); setAssignments(a)
     } catch (e) { setError(e instanceof Error ? e.message : 'Load failed') }
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+
+  function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
+  function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setError(null); setDrawer('assign') }
 
   async function addTeacher(e: React.FormEvent) {
     e.preventDefault(); setError(null); setAddedMsg(null)
@@ -58,34 +66,27 @@ export default function Teachers() {
   async function assign(e: React.FormEvent) {
     e.preventDefault()
     if (!teacherId || !classId || !subjectId) { setError('Choose teacher, class and subject.'); return }
-    try { await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, subject_id: subjectId }); setError(null); await load() }
+    try { await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, subject_id: subjectId }); setError(null); setDrawer(null); await load() }
     catch (err) { setError(err instanceof Error ? err.message : 'Assignment failed — the teacher may already be assigned.') }
   }
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Teacher Management</h1>
-      <Card><CardHeader title="Add Teacher" sub="Creates the teacher's sign-in account and teacher role. They sign in with this email and the temporary password." />
-        <form onSubmit={addTeacher} className="flex flex-wrap gap-3 p-5">
-          <Input placeholder="Full name" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-48" />
-          <Input placeholder="Email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-56" />
-          <Input placeholder="Phone (optional)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className="w-40" />
-          <Input placeholder="Temporary password (min 8 characters)" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-56" />
-          <Btn type="submit" disabled={adding}>{adding ? 'Adding…' : 'Add Teacher'}</Btn>
-        </form>
-        {addedMsg && <p className="px-5 pb-4 text-sm text-emerald-700">{addedMsg}</p>}
-        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
+      <Card>
+        <CardHeader title={`Teachers (${teachers.length})`} sub="Teachers sign in with their email and temporary password. Assign them to classes and subjects below." action={<Btn onClick={openAddTeacher}>+ Add Teacher</Btn>} />
+        {loading ? <Loading /> : teachers.length === 0 ? <Empty text="No teachers yet." /> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Name</th><th className="px-5 py-3">Email</th></tr></thead>
+            <tbody>{teachers.map((t) => (
+              <tr key={t.id} className="border-b hover:bg-gray-50">
+                <td className="px-5 py-3">{t.full_name}</td>
+                <td className="px-5 py-3">{t.email}</td>
+              </tr>))}</tbody>
+          </table></div>)}
       </Card>
-      <Card><CardHeader title="Assign Teacher to Class & Subject" sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." />
-        <form onSubmit={assign} className="flex flex-wrap gap-3 p-5">
-          <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)}><option value="">Teacher…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.email})</option>)}</Select>
-          <Select value={classId} onChange={(e) => setClassId(e.target.value)}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-          <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}><option value="">Subject…</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Btn type="submit">Assign</Btn>
-        </form>
-        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
-      </Card>
-      <Card><CardHeader title={`Assignments (${assignments.length})`} />
+      <Card>
+        <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign}>+ Assign Teacher</Btn>} />
         {loading ? <Loading /> : assignments.length === 0 ? <Empty text="No teacher assignments yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Teacher</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Subject</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
@@ -98,6 +99,47 @@ export default function Teachers() {
               </tr>))}</tbody>
           </table></div>)}
       </Card>
+
+      <Drawer title="Add Teacher" sub="Creates the teacher's sign-in account and teacher role. They sign in with this email and the temporary password." open={drawer === 'teacher'} onClose={() => setDrawer(null)}>
+        <form onSubmit={addTeacher} className="space-y-4">
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
+            <Input value={newName} onChange={(e) => setNewName(e.target.value)} /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+            <Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Phone (optional)</label>
+            <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Temporary password (min 8 characters)</label>
+            <Input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></div>
+          {addedMsg && <p className="text-sm text-emerald-700">{addedMsg}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2 pt-2">
+            <Btn type="submit" disabled={adding} className="flex-1 justify-center">{adding ? 'Adding…' : 'Add Teacher'}</Btn>
+            <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
+          </div>
+        </form>
+      </Drawer>
+
+      <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects." open={drawer === 'assign'} onClose={() => setDrawer(null)}>
+        <form onSubmit={assign} className="space-y-4">
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Teacher</label>
+            <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className="w-full">
+              <option value="">Teacher…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.email})</option>)}
+            </Select></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
+            <Select value={classId} onChange={(e) => setClassId(e.target.value)} className="w-full">
+              <option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Subject</label>
+            <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="w-full">
+              <option value="">Subject…</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select></div>
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2 pt-2">
+            <Btn type="submit" className="flex-1 justify-center">Assign</Btn>
+            <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
+          </div>
+        </form>
+      </Drawer>
     </div>
   )
 }
