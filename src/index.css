@@ -4,8 +4,14 @@
 
 body { @apply bg-gray-100 text-gray-800 antialiased; }
 
+/* A4 with a real printer margin: the printable area is 210mm minus the
+   margins (190mm at 10mm). The card must fill that area — NOT be forced
+   to 210mm wide, which pushed its right edge (Roll, Merit, GPA column)
+   off the page and cut it. */
+@page { size: A4; margin: 10mm; }
+
 @media print {
   body { background: white; }
   .no-print { display: none !important; }
-  .print-area { box-shadow: none !important; margin: 0 !important; width: 210mm; min-height: 297mm; }
+  .print-area { box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 0 !important; }
 }
