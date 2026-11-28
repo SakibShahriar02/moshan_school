@@ -12,6 +12,10 @@ export default function ReportCard() {
   const [format, setFormat] = useState<'english' | 'bengali'>('bengali')
   const [subjects, setSubjects] = useState<{ subject_id: string; obtained: number | null; grade: string | null; point: number | null; subjects: { name: string; name_bn?: string | null } }[]>([])
   const [marksBySubject, setMarksBySubject] = useState<Record<string, { cq: number | null; mcq: number | null; practical: number | null; written: number | null }>>({})
+  // Bengali card columns: নৈর্ব্যক্তিক / ব্যবহারিক only show when at least one
+  // subject in this exam actually uses that component (maximum above 0).
+  const [showMcq, setShowMcq] = useState(true)
+  const [showPractical, setShowPractical] = useState(true)
   const [gradingScale, setGradingScale] = useState<{ grade: string; min_percent: number; max_percent: number; point: number }[]>([])
   const [settings, setSettings] = useState<BengaliSettings>({})
 
@@ -44,10 +48,12 @@ export default function ReportCard() {
     const chosenResult = results.find((r) => r.id === selected)
     if (!chosenResult) return
     ;(async () => {
-      const { data: examSubjects } = await supabase.from('exam_subjects').select('id,subject_id').eq('exam_id', examId)
+      const { data: examSubjects } = await supabase.from('exam_subjects').select('id,subject_id,components').eq('exam_id', examId)
       const byId: Record<string, string> = {}
       const ids: string[] = []
       ;(examSubjects ?? []).forEach((es: { id: string; subject_id: string }) => { byId[es.id] = es.subject_id; ids.push(es.id) })
+      setShowMcq((examSubjects ?? []).some((es: { components?: Record<string, number> }) => (es.components?.mcq ?? 0) > 0))
+      setShowPractical((examSubjects ?? []).some((es: { components?: Record<string, number> }) => (es.components?.practical ?? 0) > 0))
       if (!ids.length) { setMarksBySubject({}); return }
       const { data: marks } = await supabase.from('marks').select('exam_subject_id,cq,mcq,practical,written')
         .eq('enrollment_id', chosenResult.enrollment_id).in('exam_subject_id', ids)
@@ -108,6 +114,8 @@ export default function ReportCard() {
           meritPosition={chosen.merit_position}
           gradingScale={gradingScale}
           settings={settings}
+          showMcq={showMcq}
+          showPractical={showPractical}
         />
       ) : (
         <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-8 text-gray-800">
