@@ -144,7 +144,13 @@ export default function MarksEntry() {
       if (upErr) throw upErr
       setMessage(status === 'submitted' ? `Submitted ${payload.length} mark(s) for approval.` : `Draft saved (${payload.length} rows).`)
       await loadStudents()
-    } catch (err) { setError(err instanceof Error ? err.message : 'Save failed') }
+    } catch (err) {
+      // Supabase returns errors as plain objects, not Error instances, so
+      // `err instanceof Error` is false and the real message was hidden
+      // behind the generic 'Save failed'. Read .message off whatever was thrown.
+      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message
+      setError(msg ?? 'Save failed')
+    }
     finally { setSaving(false) }
   }
 
