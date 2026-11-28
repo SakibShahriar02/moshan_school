@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, BtnGhost, Select, Input, Empty, Loading } from '../components/ui'
 import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseMarksRows, type ImportError, type TabulationRow } from '../lib/excel'
 import { insertRow, fetchTable } from '../lib/api'
 
 export default function ExcelPage() {
+  const schoolName = useSchoolName()
   const [exams, setExams] = useState<{ id: string; name: string }[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string; level: number }[]>([])
   const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
@@ -51,11 +53,11 @@ export default function ExcelPage() {
         if (!examId || !classId) { setError('Select exam and class for result exports.'); setBusy(false); return }
         const rows = await loadTabulation()
         const meta = `${examName} — ${className}`
-        if (kind === 'tabulation') await exportTabulation(rows, 'Mosan High School', meta, 'tabulation.xlsx')
-        if (kind === 'merit') await exportMeritList(rows, 'Mosan High School', meta, 'merit-list.xlsx')
-        if (kind === 'passed') await exportTabulation(rows.filter((r) => r.status === 'Pass'), 'Mosan High School', `${meta} — Passed`, 'passed-students.xlsx')
-        if (kind === 'failed') await exportTabulation(rows.filter((r) => r.status === 'Fail'), 'Mosan High School', `${meta} — Failed`, 'failed-students.xlsx')
-        if (kind === 'full') await exportTabulation(rows, 'Mosan High School', `${meta} — Full Results`, 'full-results.xlsx')
+        if (kind === 'tabulation') await exportTabulation(rows, schoolName, meta, 'tabulation.xlsx')
+        if (kind === 'merit') await exportMeritList(rows, schoolName, meta, 'merit-list.xlsx')
+        if (kind === 'passed') await exportTabulation(rows.filter((r) => r.status === 'Pass'), schoolName, `${meta} — Passed`, 'passed-students.xlsx')
+        if (kind === 'failed') await exportTabulation(rows.filter((r) => r.status === 'Fail'), schoolName, `${meta} — Failed`, 'failed-students.xlsx')
+        if (kind === 'full') await exportTabulation(rows, schoolName, `${meta} — Full Results`, 'full-results.xlsx')
       }
       setMessage('Export downloaded.')
     } catch (err) { setError(err instanceof Error ? err.message : 'Export failed') }
