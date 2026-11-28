@@ -44,7 +44,13 @@ export default function Results() {
       const data = await callPublishResults(examId)
       setMessage(`Published ${String((data as { published?: number })?.published ?? '')} result(s) for this exam.`)
       await load()
-    } catch (err) { setError(err instanceof Error ? err.message : 'Publish failed — check that all marks are entered and submitted.') }
+    } catch (err) {
+      // Supabase returns RPC errors as plain objects, not Error instances,
+      // so `err instanceof Error` is false and the real message was hidden
+      // behind the generic text. Read .message off whatever was thrown.
+      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message
+      setError(msg ?? 'Publish failed — check that all marks are entered and submitted.')
+    }
     finally { setBusy(false) }
   }
   async function unlock(id: string) {
