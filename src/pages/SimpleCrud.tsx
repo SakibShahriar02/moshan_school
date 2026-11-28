@@ -49,7 +49,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">{title}</h1>
       <Card>
-        <CardHeader title={`${title} (${rows.length})`} sub={sub} action={<Btn onClick={openAdd}>+ Add</Btn>} />
+        <CardHeader title={`${title} (${rows.length})`} sub={sub} action={<Btn onClick={openAdd} className="w-full justify-center sm:w-auto">+ Add</Btn>} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty text="No records yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500">{fields.map((f) => <th key={f.key} className="px-5 py-3">{f.label}</th>)}<th className="px-5 py-3 text-right">Actions</th></tr></thead>
