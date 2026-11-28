@@ -5,6 +5,7 @@ import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading, Badge }
 import { isValidStudentCode } from '../lib/validation'
 
 interface Student { id: string; student_code: string; full_name: string; gender?: string; guardian_name?: string; guardian_phone?: string }
+interface Enrolment { id: string; student_id: string; academic_year_id: string; class_id: string; section_id: string; group_id: string; roll_number: number }
 
 export default function Students() {
   const [rows, setRows] = useState<Student[]>([])
@@ -19,10 +20,34 @@ export default function Students() {
   const [editing, setEditing] = useState<Student | null>(null)
   const PAGE_SIZE = 20
 
+  const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
+  const [classes, setClasses] = useState<{ id: string; name: string; level: number }[]>([])
+  const [sections, setSections] = useState<{ id: string; class_id: string; name: string }[]>([])
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([])
+  const [enrolments, setEnrolments] = useState<Enrolment[]>([])
+  const [enrolStudentId, setEnrolStudentId] = useState('')
+  const [enrolYearId, setEnrolYearId] = useState('')
+  const [enrolClassId, setEnrolClassId] = useState('')
+  const [enrolSectionId, setEnrolSectionId] = useState('')
+  const [enrolGroupId, setEnrolGroupId] = useState('')
+  const [enrolRoll, setEnrolRoll] = useState('')
+  const [enrolMsg, setEnrolMsg] = useState<string | null>(null)
+  const [enrolError, setEnrolError] = useState<string | null>(null)
+
   async function load() {
     setLoading(true)
-    try { setRows(await fetchTable<Student>('students')) }
-    catch (e) { setError(e instanceof Error ? e.message : 'Load failed') }
+    try {
+      const [s, y, c, sec, g, e] = await Promise.all([
+        fetchTable<Student>('students'),
+        fetchTable<{ id: string; name: string; is_current?: boolean }>('academic_years'),
+        fetchTable<{ id: string; name: string; level: number }>('classes'),
+        fetchTable<{ id: string; class_id: string; name: string }>('sections'),
+        fetchTable<{ id: string; name: string }>('groups'),
+        fetchTable<Enrolment>('enrollments'),
+      ])
+      setRows(s); setYears(y); setClasses(c); setSections(sec); setGroups(g); setEnrolments(e)
+      if (y.length && !enrolYearId) setEnrolYearId((y.find((v) => v.is_current) ?? y[0]).id)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Load failed') }
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
@@ -63,6 +88,41 @@ export default function Students() {
     await deleteRow('students', id); await load()
   }
 
+  // --- Enrolment ---
+  const enrolledIdsForYear = new Set(enrolments.filter((e) => e.academic_year_id === enrolYearId).map((e) => e.student_id))
+  const unenrolled = rows.filter((r) => !enrolledIdsForYear.has(r.id))
+  const nextRoll = (() => {
+    if (!enrolYearId || !enrolClassId || !enrolSectionId) return ''
+    let max = 0
+    enrolments.forEach((e) => {
+      if (e.academic_year_id === enrolYearId && e.class_id === enrolClassId && e.section_id === enrolSectionId) max = Math.max(max, e.roll_number)
+    })
+    return String(max + 1)
+  })()
+  // Auto-fill the roll with the next free roll for the chosen year/class/section.
+  // Re-runs when the selection or the enrolment list changes (e.g. after an enrol).
+  useEffect(() => {
+    if (nextRoll) setEnrolRoll(nextRoll)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextRoll])
+
+  async function enrol(e: React.FormEvent) {
+    e.preventDefault(); setEnrolError(null); setEnrolMsg(null)
+    if (!enrolStudentId || !enrolYearId || !enrolClassId || !enrolSectionId || !enrolGroupId) { setEnrolError('Choose student, academic year, class, section and group.'); return }
+    const roll = Number(enrolRoll)
+    if (!Number.isInteger(roll) || roll < 1) { setEnrolError('Roll must be a positive number.'); return }
+    try {
+      await insertRow('enrollments', { student_id: enrolStudentId, academic_year_id: enrolYearId, class_id: enrolClassId, section_id: enrolSectionId, group_id: enrolGroupId, roll_number: roll })
+      setEnrolMsg('Student enrolled.')
+      setEnrolStudentId(''); setEnrolRoll('')
+      await load()
+    } catch (err) { setEnrolError(err instanceof Error ? err.message : 'Enrolment failed — the student or roll may already be enrolled here.') }
+  }
+  async function removeEnrolment(id: string) {
+    if (!confirm('Remove this enrolment? Marks and results linked to it will also be removed.')) return
+    await deleteRow('enrollments', id); await load()
+  }
+
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Student Management</h1>
@@ -76,6 +136,53 @@ export default function Students() {
           <div className="flex gap-2"><Btn type="submit">{editing ? 'Update' : 'Add'}</Btn>{editing && <BtnGhost type="button" onClick={() => { setEditing(null); setCode(''); setName('') }}>Cancel</BtnGhost>}</div>
         </form>
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
+      </Card>
+      <Card>
+        <CardHeader title="Enrol Student" sub="Put a student into a class, section and group for an academic year. A student can only be enrolled once per year — enrol them again next year. Roll is filled with the next free roll for that class and section; change it if needed." />
+        <form onSubmit={enrol} className="flex flex-wrap gap-3 p-5">
+          <Select value={enrolStudentId} onChange={(e) => setEnrolStudentId(e.target.value)}>
+            <option value="">Student…</option>
+            {unenrolled.map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.student_code})</option>)}
+          </Select>
+          <Select value={enrolYearId} onChange={(e) => setEnrolYearId(e.target.value)}>
+            <option value="">Year…</option>
+            {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+          </Select>
+          <Select value={enrolClassId} onChange={(e) => { setEnrolClassId(e.target.value); setEnrolSectionId('') }}>
+            <option value="">Class…</option>
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+          <Select value={enrolSectionId} onChange={(e) => setEnrolSectionId(e.target.value)}>
+            <option value="">Section…</option>
+            {sections.filter((s) => !enrolClassId || s.class_id === enrolClassId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+          <Select value={enrolGroupId} onChange={(e) => setEnrolGroupId(e.target.value)}>
+            <option value="">Group…</option>
+            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </Select>
+          <Input placeholder="Roll" type="number" min={1} value={enrolRoll} onChange={(e) => setEnrolRoll(e.target.value)} className="w-24" />
+          <Btn type="submit">Enrol</Btn>
+        </form>
+        {enrolMsg && <p className="px-5 pb-4 text-sm text-emerald-700">{enrolMsg}</p>}
+        {enrolError && <p className="px-5 pb-4 text-sm text-red-600">{enrolError}</p>}
+        {unenrolled.length === 0 && rows.length > 0 && <p className="px-5 pb-4 text-sm text-gray-500">Every student is already enrolled for the selected year.</p>}
+      </Card>
+      <Card>
+        <CardHeader title={`Enrolments (${enrolments.length})`} />
+        {loading ? <Loading /> : enrolments.length === 0 ? <Empty text="No enrolments yet — enrol a student above." /> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Student</th><th className="px-5 py-3">Year</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Group</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+            <tbody>{enrolments.map((e) => (
+              <tr key={e.id} className="border-b hover:bg-gray-50">
+                <td className="px-5 py-3">{rows.find((r) => r.id === e.student_id)?.full_name ?? '—'} <span className="text-xs text-gray-400">{rows.find((r) => r.id === e.student_id)?.student_code ?? ''}</span></td>
+                <td className="px-5 py-3">{years.find((y) => y.id === e.academic_year_id)?.name ?? '—'}</td>
+                <td className="px-5 py-3">{classes.find((c) => c.id === e.class_id)?.name ?? '—'}</td>
+                <td className="px-5 py-3">{sections.find((s) => s.id === e.section_id)?.name ?? '—'}</td>
+                <td className="px-5 py-3">{groups.find((g) => g.id === e.group_id)?.name ?? '—'}</td>
+                <td className="px-5 py-3">{e.roll_number}</td>
+                <td className="px-5 py-3 text-right"><button className="text-red-600 hover:underline" onClick={() => removeEnrolment(e.id)}>Remove</button></td>
+              </tr>))}</tbody>
+          </table></div>)}
       </Card>
       <Card>
         <CardHeader title={`Students (${filtered.length})`} action={<Input placeholder="Search name or ID…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="w-56" />} />
@@ -103,7 +210,7 @@ export default function Students() {
               </div>
             </div>
           </div>)}
-        <div className="px-5 pb-4"><Badge tone="blue">Enrol students into a class/section/group for an academic year from the Classes &amp; Sections page or via Excel import.</Badge></div>
+        <div className="px-5 pb-4"><Badge tone="blue">Enrol students into a class, section and group for an academic year with the Enrol form above, or import them via Excel (which now enrols them too when class, section, group and roll are in the file).</Badge></div>
       </Card>
     </div>
   )
