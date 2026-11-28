@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, BtnGhost, Select, Input, Empty, Loading } from '../components/ui'
 import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseMarksRows, type ImportError, type TabulationRow } from '../lib/excel'
-import { insertRow } from '../lib/api'
+import { insertRow, fetchTable } from '../lib/api'
 
 export default function ExcelPage() {
   const [exams, setExams] = useState<{ id: string; name: string }[]>([])
-  const [classes, setClasses] = useState<{ id: string; name: string }[]>([])
+  const [classes, setClasses] = useState<{ id: string; name: string; level: number }[]>([])
+  const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
   const [examId, setExamId] = useState('')
   const [classId, setClassId] = useState('')
+  const [importYearId, setImportYearId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -18,7 +20,12 @@ export default function ExcelPage() {
 
   useEffect(() => {
     supabase.from('exams').select('id,name').then(({ data }) => setExams((data ?? []) as never))
-    supabase.from('classes').select('id,name').order('level').then(({ data }) => setClasses((data ?? []) as never))
+    supabase.from('classes').select('id,name,level').order('level').then(({ data }) => setClasses((data ?? []) as never))
+    supabase.from('academic_years').select('id,name,is_current').then(({ data }) => {
+      const y = (data ?? []) as { id: string; name: string; is_current?: boolean }[]
+      setYears(y)
+      if (y.length) setImportYearId((y.find((v) => v.is_current) ?? y[0]).id)
+    })
   }, [])
 
   async function loadTabulation(): Promise<TabulationRow[]> {
@@ -75,12 +82,40 @@ export default function ExcelPage() {
   }
 
   async function commitImport() {
-    const pending = (window as unknown as { __pendingStudents?: { student_code: string; name: string; gender?: string }[] }).__pendingStudents
+    const pending = (window as unknown as { __pendingStudents?: { student_code: string; name: string; gender?: string; class_name: string; section: string; group: string; roll: number }[] }).__pendingStudents
     if (!pending?.length) { setError('Nothing valid to commit.'); return }
     setBusy(true)
     try {
-      for (const s of pending) await insertRow('students', { student_code: s.student_code, full_name: s.name })
-      setMessage(`Committed ${pending.length} student(s). Enrol them into a class/year next (Students page / enrolments).`)
+      // Resolve class / section / group names from the file to real rows, so the
+      // import can enrol each student as well as create their record.
+      const [secs, grps] = await Promise.all([
+        fetchTable<{ id: string; class_id: string; name: string }>('sections'),
+        fetchTable<{ id: string; name: string }>('groups'),
+      ])
+      const findClass = (name: string) => {
+        const n = (name ?? '').trim()
+        return classes.find((c) => c.name.toLowerCase() === n.toLowerCase())
+          ?? classes.find((c) => c.name.toLowerCase() === `class ${n}`.toLowerCase())
+          ?? classes.find((c) => String(c.level) === n)
+      }
+      let enrolled = 0
+      const issues: string[] = []
+      for (const s of pending) {
+        const created = await insertRow('students', { student_code: s.student_code, full_name: s.name, gender: s.gender ?? null }) as { id: string }
+        if (!importYearId) continue
+        const cls = findClass(s.class_name)
+        if (!cls) { issues.push(`${s.student_code}: class "${s.class_name}" not found — student added, not enrolled`); continue }
+        const sec = secs.find((x) => x.class_id === cls.id && x.name.toUpperCase() === (s.section || 'A').toUpperCase())
+        if (!sec) { issues.push(`${s.student_code}: section "${s.section}" not found for ${cls.name} — student added, not enrolled`); continue }
+        const grp = grps.find((x) => x.name.toLowerCase() === (s.group || 'General').toLowerCase()) ?? grps.find((x) => x.name === 'General')
+        if (!grp) { issues.push(`${s.student_code}: group "${s.group}" not found — student added, not enrolled`); continue }
+        try {
+          await insertRow('enrollments', { student_id: created.id, academic_year_id: importYearId, class_id: cls.id, section_id: sec.id, group_id: grp.id, roll_number: s.roll })
+          enrolled++
+        } catch { issues.push(`${s.student_code}: enrolment failed — roll ${s.roll} may already be taken in ${cls.name} ${sec.name}`) }
+      }
+      const yearName = years.find((y) => y.id === importYearId)?.name ?? ''
+      setMessage(`Committed ${pending.length} student(s)${importYearId ? `, ${enrolled} enrolled for ${yearName}` : ' (no academic year chosen, so none enrolled)'}.${issues.length ? ` Issues: ${issues.slice(0, 5).join('; ')}${issues.length > 5 ? ` (+${issues.length - 5} more)` : ''}` : ''}`)
       setPreview([]); setImportErrors([])
     } catch (err) { setError(err instanceof Error ? err.message : 'Commit failed — a student code may already exist.') }
     finally { setBusy(false) }
@@ -106,11 +141,16 @@ export default function ExcelPage() {
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>
       <Card>
-        <CardHeader title="Import" sub="Upload an XLSX file. Rows are previewed and validated — with duplicate detection and error reporting — before anything is committed." />
+        <CardHeader title="Import" sub="Upload an XLSX file. Rows are previewed and validated — with duplicate detection and error reporting — before anything is committed. Student imports also enrol each student (class, section, group, roll from the file) into the academic year chosen here." />
         <div className="flex flex-wrap gap-3 p-5">
           <Select value={importKind} onChange={(e) => setImportKind(e.target.value as 'students' | 'marks')}>
             <option value="students">Student records</option><option value="marks">Marks</option>
           </Select>
+          {importKind === 'students' && (
+            <Select value={importYearId} onChange={(e) => setImportYearId(e.target.value)}>
+              <option value="">Academic year (for enrolment)…</option>
+              {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+            </Select>)}
           <Input type="file" accept=".xlsx,.xls" className="w-72" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f) }} />
           <Btn disabled={busy || !preview.length || importErrors.length > 0} onClick={commitImport}>Commit Valid Rows</Btn>
         </div>
