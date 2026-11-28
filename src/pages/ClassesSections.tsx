@@ -34,7 +34,7 @@ export default function ClassesSections() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Classes &amp; Sections</h1>
-      <Card><CardHeader title="Classes & Sections" sub="Classes 6–10 are seeded by the migration. Add sections (A, B, …) per class here." action={<Btn onClick={openAddSection}>+ Add Section</Btn>} />
+      <Card><CardHeader title="Classes & Sections" sub="Classes 6–10 are seeded by the migration. Add sections (A, B, …) per class here." action={<Btn onClick={openAddSection} className="w-full justify-center sm:w-auto">+ Add Section</Btn>} />
         {loading ? <Loading /> : classes.length === 0 ? <Empty text="No classes yet — run supabase/seed.sql." /> : (
           <div className="space-y-3 p-5">{classes.sort((a, b) => a.level - b.level).map((c) => (
             <div key={c.id} className="flex items-center justify-between rounded-lg bg-gray-50 px-4 py-3">
