@@ -1,32 +1,85 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, Select, Empty } from '../components/ui'
+import BengaliReportCard, { type BengaliSubjectRow, type BengaliSettings } from '../components/BengaliReportCard'
 
 export default function ReportCard() {
-  const [exams, setExams] = useState<{ id: string; name: string }[]>([])
-  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string }; sections: { name: string }; groups: { name: string } } }[]>([])
+  const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
+  const [years, setYears] = useState<{ id: string; name: string }[]>([])
+  const [results, setResults] = useState<{ id: string; enrollment_id: string; total_marks: number; gpa: number; grade: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string }; sections: { name: string }; groups: { name: string } } }[]>([])
   const [examId, setExamId] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
-  const [subjects, setSubjects] = useState<{ subject_id: string; obtained: number | null; grade: string | null; subjects: { name: string } }[]>([])
+  const [format, setFormat] = useState<'english' | 'bengali'>('bengali')
+  const [subjects, setSubjects] = useState<{ subject_id: string; obtained: number | null; grade: string | null; point: number | null; subjects: { name: string; name_bn?: string | null } }[]>([])
+  const [marksBySubject, setMarksBySubject] = useState<Record<string, { cq: number | null; mcq: number | null; practical: number | null; written: number | null }>>({})
+  const [gradingScale, setGradingScale] = useState<{ grade: string; min_percent: number; max_percent: number; point: number }[]>([])
+  const [settings, setSettings] = useState<BengaliSettings>({})
 
   useEffect(() => {
-    supabase.from('exams').select('id,name').then(({ data }) => setExams((data ?? []) as never))
+    supabase.from('exams').select('id,name,academic_year_id').then(({ data }) => setExams((data ?? []) as never))
+    supabase.from('academic_years').select('id,name').then(({ data }) => setYears((data ?? []) as never))
+    supabase.from('school_settings').select('school_name_bn,address,phone,eiin,established_year').limit(1).single().then(({ data }) => { if (data) setSettings(data as BengaliSettings) })
   }, [])
   useEffect(() => {
     if (!examId) return
     supabase.from('results')
-      .select('id,total_marks,gpa,grade,passed,merit_position,enrollments(roll_number,students(full_name,student_code),classes(name),sections(name),groups(name))')
+      .select('id,enrollment_id,total_marks,gpa,grade,passed,merit_position,enrollments(roll_number,students(full_name,student_code),classes(name),sections(name),groups(name))')
       .eq('exam_id', examId)
       .then(({ data }) => setResults((data ?? []) as never))
-  }, [examId])
+    const yearId = exams.find((x) => x.id === examId)?.academic_year_id
+    if (yearId) {
+      supabase.from('grading_scales').select('grade,min_percent,max_percent,point').eq('academic_year_id', yearId).order('min_percent', { ascending: false })
+        .then(({ data }) => setGradingScale((data ?? []) as never))
+    }
+  }, [examId, exams])
   useEffect(() => {
     if (!selected) return
-    supabase.from('result_subjects').select('subject_id,obtained,grade,subjects(name)').eq('result_id', selected)
+    supabase.from('result_subjects').select('subject_id,obtained,grade,point,subjects(name,name_bn)').eq('result_id', selected)
       .then(({ data }) => setSubjects((data ?? []) as never))
   }, [selected])
 
+  // Component marks (CQ/MCQ/practical/written) for the Bengali card.
+  useEffect(() => {
+    if (!selected || !examId || format !== 'bengali') return
+    const chosenResult = results.find((r) => r.id === selected)
+    if (!chosenResult) return
+    ;(async () => {
+      const { data: examSubjects } = await supabase.from('exam_subjects').select('id,subject_id').eq('exam_id', examId)
+      const byId: Record<string, string> = {}
+      const ids: string[] = []
+      ;(examSubjects ?? []).forEach((es: { id: string; subject_id: string }) => { byId[es.id] = es.subject_id; ids.push(es.id) })
+      if (!ids.length) { setMarksBySubject({}); return }
+      const { data: marks } = await supabase.from('marks').select('exam_subject_id,cq,mcq,practical,written')
+        .eq('enrollment_id', chosenResult.enrollment_id).in('exam_subject_id', ids)
+      const map: Record<string, { cq: number | null; mcq: number | null; practical: number | null; written: number | null }> = {}
+      ;(marks ?? []).forEach((m: { exam_subject_id: string; cq: number | null; mcq: number | null; practical: number | null; written: number | null }) => {
+        const sid = byId[m.exam_subject_id]
+        if (sid) map[sid] = { cq: m.cq, mcq: m.mcq, practical: m.practical, written: m.written }
+      })
+      setMarksBySubject(map)
+    })()
+  }, [selected, examId, format, results])
+
   const chosen = results.find((r) => r.id === selected)
-  const examName = exams.find((x) => x.id === examId)?.name ?? ''
+  const exam = exams.find((x) => x.id === examId)
+  const examName = exam?.name ?? ''
+  const examYear = years.find((y) => y.id === exam?.academic_year_id)?.name
+
+  const bengaliRows: BengaliSubjectRow[] = subjects.map((s) => {
+    const m = marksBySubject[s.subject_id]
+    const written = m ? (m.cq ?? 0) + (m.written ?? 0) : null
+    return {
+      subject_id: s.subject_id,
+      name: s.subjects.name,
+      name_bn: s.subjects.name_bn,
+      written: m ? (written === 0 && m.cq === null && m.written === null ? null : written) : null,
+      mcq: m ? m.mcq : null,
+      practical: m ? m.practical : null,
+      total: s.obtained,
+      grade: s.grade,
+      point: s.point,
+    }
+  })
 
   return (
     <div className="space-y-6">
@@ -36,10 +89,27 @@ export default function ReportCard() {
         <div className="flex flex-wrap gap-3 p-5">
           <Select value={examId} onChange={(e) => { setExamId(e.target.value); setSelected(null) }}><option value="">Exam…</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
           <Select value={selected ?? ''} onChange={(e) => setSelected(e.target.value || null)}><option value="">Student…</option>{results.map((r) => <option key={r.id} value={r.id}>{r.enrollments.students.full_name} — Roll {r.enrollments.roll_number}</option>)}</Select>
+          <Select value={format} onChange={(e) => setFormat(e.target.value as 'english' | 'bengali')}>
+            <option value="bengali">বাংলা (official sheet)</option>
+            <option value="english">English (transcript)</option>
+          </Select>
           {chosen && <Btn onClick={() => window.print()}>Print / Save as PDF</Btn>}
         </div>
       </Card>
-      {!chosen ? <Card><Empty text="Select an exam and a student to preview the report card." /></Card> : (
+      {!chosen ? <Card><Empty text="Select an exam and a student to preview the report card." /></Card> : format === 'bengali' ? (
+        <BengaliReportCard
+          student={{ full_name: chosen.enrollments.students.full_name, student_code: chosen.enrollments.students.student_code, className: chosen.enrollments.classes.name, sectionName: chosen.enrollments.sections.name, roll: chosen.enrollments.roll_number }}
+          examName={examName}
+          examYear={examYear}
+          subjects={bengaliRows}
+          totalMarks={chosen.total_marks}
+          gpa={chosen.gpa}
+          grade={chosen.grade}
+          meritPosition={chosen.merit_position}
+          gradingScale={gradingScale}
+          settings={settings}
+        />
+      ) : (
         <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-8 text-gray-800">
           <div className="text-center border-b-2 border-navy-700 pb-4">
             <h1 className="text-2xl font-bold text-navy-700">Mosan High School</h1>
