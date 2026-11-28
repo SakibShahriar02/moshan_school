@@ -27,6 +27,22 @@ export default function Students() {
   }
   useEffect(() => { load() }, [])
 
+  /** Next free student code: one past the highest MHS number in use (MHS001, MHS002, …). */
+  function nextCode(list: Student[]): string {
+    let max = 0
+    list.forEach((r) => {
+      const m = /^MHS(\d+)$/i.exec(r.student_code ?? '')
+      if (m) max = Math.max(max, parseInt(m[1], 10))
+    })
+    return `MHS${String(max + 1).padStart(3, '0')}`
+  }
+  // Auto-fill the code field with the next free code whenever the form is
+  // empty and we are not editing. The field stays editable — change it if needed.
+  useEffect(() => {
+    if (!editing && code === '' && !loading) setCode(nextCode(rows))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, editing, loading])
+
   const filtered = rows.filter((r) => (r.full_name + r.student_code).toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => a.student_code.localeCompare(b.student_code))
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -51,7 +67,7 @@ export default function Students() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Student Management</h1>
       <Card>
-        <CardHeader title={editing ? 'Edit Student' : 'Add Student'} sub="Student identity is separate from yearly enrolment records." />
+        <CardHeader title={editing ? 'Edit Student' : 'Add Student'} sub="Student code is filled in automatically with the next free MHS number — change it if needed. Student identity is separate from yearly enrolment records." />
         <form onSubmit={save} className="grid gap-3 p-5 sm:grid-cols-5">
           <Input placeholder="MHS001" value={code} onChange={(e) => setCode(e.target.value)} />
           <Input placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} />
