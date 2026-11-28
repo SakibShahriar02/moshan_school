@@ -26,7 +26,10 @@ export default function Teachers() {
   const [drawer, setDrawer] = useState<'teacher' | 'assign' | 'edit' | null>(null)
   const [editing, setEditing] = useState<Profile | null>(null)
   const [editName, setEditName] = useState('')
+  const [editEmail, setEditEmail] = useState('')
   const [editPhone, setEditPhone] = useState('')
+  const [editPassword, setEditPassword] = useState('')
+  const [notice, setNotice] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   async function load() {
@@ -49,19 +52,23 @@ export default function Teachers() {
 
   function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
   function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setError(null); setDrawer('assign') }
-  function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditPhone(t.phone ?? ''); setError(null); setDrawer('edit') }
+  function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditEmail(t.email); setEditPhone(t.phone ?? ''); setEditPassword(''); setError(null); setNotice(null); setDrawer('edit') }
 
   async function saveEdit(e: React.FormEvent) {
-    e.preventDefault(); setError(null)
+    e.preventDefault(); setError(null); setNotice(null)
     if (!editing) return
     if (!editName.trim()) { setError('Full name is required.'); return }
+    if (!editEmail.trim()) { setError('Email is required.'); return }
+    if (editPassword && editPassword.length < 8) { setError('New password must be at least 8 characters.'); return }
     setSaving(true)
     try {
       const { data, error: fnErr } = await supabase.functions.invoke('manage-teacher', {
-        body: { action: 'update', user_id: editing.id, full_name: editName.trim(), phone: editPhone.trim() || null },
+        body: { action: 'update', user_id: editing.id, full_name: editName.trim(), email: editEmail.trim(), phone: editPhone.trim() || null, password: editPassword || null },
       })
       if (fnErr) throw new Error(fnErr.message)
       if (data && data.ok === false) throw new Error(data.error || 'Failed to update teacher.')
+      if (data?.email_pending) setNotice(`Email change requested for ${editEmail.trim()}. A confirmation link was sent to the new address — the teacher must click it before the new email works for sign-in. Until then the old email still signs in.`)
+      else if (editPassword) setNotice('Password updated — the teacher can sign in with the new password now.')
       setDrawer(null); setEditing(null); await load()
     } catch (err) { setError(err instanceof Error ? err.message : 'Failed to update teacher.') }
     finally { setSaving(false) }
@@ -124,6 +131,7 @@ export default function Teachers() {
               </tr>))}</tbody>
           </table></div>)}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
+        {notice && <p className="px-5 pb-4 text-sm text-emerald-700">{notice}</p>}
       </Card>
       <Card>
         <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign}>+ Assign Teacher</Btn>} />
@@ -159,14 +167,16 @@ export default function Teachers() {
         </form>
       </Drawer>
 
-      <Drawer title="Edit Teacher" sub={editing ? `Sign-in email ${editing.email} cannot be changed here — delete and re-add the teacher to change it.` : ''} open={drawer === 'edit'} onClose={() => setDrawer(null)}>
+      <Drawer title="Edit Teacher" sub="Changing the email sends a confirmation link to the new address — it only takes effect after the teacher clicks it. A new password takes effect immediately." open={drawer === 'edit'} onClose={() => setDrawer(null)}>
         <form onSubmit={saveEdit} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
             <Input value={editName} onChange={(e) => setEditName(e.target.value)} /></div>
-          <div><label className="mb-1 block text-sm font-medium text-gray-700">Email (sign-in, cannot change)</label>
-            <Input value={editing?.email ?? ''} disabled className="bg-gray-50 text-gray-500" /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Email (sign-in)</label>
+            <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} /></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Phone</label>
             <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">New password (leave blank to keep the current password, min 8 characters)</label>
+            <Input type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} autoComplete="new-password" /></div>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2 pt-2">
             <Btn type="submit" disabled={saving} className="flex-1 justify-center">{saving ? 'Saving…' : 'Update'}</Btn>
