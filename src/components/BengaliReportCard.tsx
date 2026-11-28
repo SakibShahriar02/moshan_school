@@ -50,7 +50,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   const bnFont = { fontFamily: "'Hind Siliguri', 'Noto Sans Bengali', sans-serif" }
   const cell = 'border border-gray-800 px-2 py-1 text-center'
   return (
-    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg p-8" style={bnFont}>
+    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-8" style={bnFont}>
       {/* Header: logo + school name */}
       <div className="flex items-start gap-4">
         <img src={logo} alt="School logo" className="h-20 w-20 object-contain" />
@@ -105,7 +105,9 @@ export default function BengaliReportCard({ student, examName, examYear, subject
         <span>রোলঃ {toBn(String(student.roll).padStart(2, '0'))}</span>
       </div>
 
-      {/* Marks table */}
+      {/* Marks table — scrolls sideways on a narrow screen instead of
+          pushing the card (and the Roll / Merit lines) off the edge. */}
+      <div className="overflow-x-auto print:overflow-visible">
       <table className="mt-4 w-full border-collapse text-base">
         <thead>
           <tr className="border-b-2 border-gray-800">
@@ -149,6 +151,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           </tr>
         </tbody>
       </table>
+      </div>
 
       {/* Totals + merit + publish date */}
       <div className="mt-10 flex justify-between text-base">
