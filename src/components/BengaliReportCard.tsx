@@ -47,7 +47,12 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   showPractical?: boolean
 }) {
   const logo = `${import.meta.env.BASE_URL}images/school-logo.png`
-  const bnFont = { fontFamily: "'Hind Siliguri', 'Noto Sans Bengali', sans-serif" }
+  // Use the system's own Bengali font first (Nirmala UI on Windows, Noto
+  // Sans Bengali on Android/ChromeOS, Bangla MN on Mac) — the font the card
+  // shows the moment it loads. It renders identically on screen and in
+  // print, with no webfont swap. Hind Siliguri (Google Fonts) stays as a
+  // fallback for systems with no Bengali system font.
+  const bnFont = { fontFamily: "'Nirmala UI', 'Noto Sans Bengali', 'Bangla MN', 'Hind Siliguri', sans-serif" }
   const cell = 'border border-gray-800 px-2 py-1 text-center'
   return (
     <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-8" style={bnFont}>
