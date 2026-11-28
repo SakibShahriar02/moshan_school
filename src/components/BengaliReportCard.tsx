@@ -30,7 +30,7 @@ export interface BengaliSettings {
  * marks table, totals, merit position, publish date and two signatures.
  * All numbers render in Bengali digits.
  */
-export default function BengaliReportCard({ student, examName, examYear, subjects, totalMarks, gpa, grade, meritPosition, gradingScale, settings }: {
+export default function BengaliReportCard({ student, examName, examYear, subjects, totalMarks, gpa, grade, meritPosition, gradingScale, settings, showMcq = true, showPractical = true }: {
   student: { full_name: string; student_code: string; className: string; sectionName: string; roll: number }
   examName: string
   examYear?: string
@@ -41,6 +41,10 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   meritPosition: number | null
   gradingScale: { grade: string; min_percent: number; max_percent: number; point: number }[]
   settings: BengaliSettings
+  /** Hide the নৈর্ব্যক্তিক column when no subject in this exam uses MCQ. */
+  showMcq?: boolean
+  /** Hide the ব্যবহারিক column when no subject in this exam uses practical. */
+  showPractical?: boolean
 }) {
   const logo = `${import.meta.env.BASE_URL}images/school-logo.png`
   const bnFont = { fontFamily: "'Hind Siliguri', 'Noto Sans Bengali', sans-serif" }
@@ -108,8 +112,8 @@ export default function BengaliReportCard({ student, examName, examYear, subject
             <th className="py-2 text-left">ক্রমিক</th>
             <th className="py-2 text-left">বিষয়ের নাম</th>
             <th className="py-2 text-center">রচনা</th>
-            <th className="py-2 text-center">নৈর্ব্যক্তিক</th>
-            <th className="py-2 text-center">ব্যবহারিক</th>
+            {showMcq && <th className="py-2 text-center">নৈর্ব্যক্তিক</th>}
+            {showPractical && <th className="py-2 text-center">ব্যবহারিক</th>}
             <th className="py-2 text-center">মোট</th>
             <th className="py-2 text-center">গ্রেড</th>
             <th className="py-2 text-center">পয়েন্ট</th>
@@ -122,8 +126,8 @@ export default function BengaliReportCard({ student, examName, examYear, subject
               <td className="py-1.5">{toBn(i + 1)}</td>
               <td className="py-1.5">{s.name_bn || s.name}</td>
               <td className="py-1.5 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
-              <td className="py-1.5 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>
-              <td className="py-1.5 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>
+              {showMcq && <td className="py-1.5 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
+              {showPractical && <td className="py-1.5 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
               <td className="py-1.5 text-center font-medium">{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
               <td className="py-1.5 text-center">{s.grade ?? '—'}</td>
               <td className="py-1.5 text-center">{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
@@ -137,7 +141,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           <tr className="font-bold">
             <td className="py-2" />
             <td className="py-2" />
-            <td className="py-2 text-right" colSpan={3}>মোট</td>
+            <td className="py-2 text-right" colSpan={1 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
             <td className="py-2 text-center">{toBnNum(totalMarks, 0)}</td>
             <td className="py-2" />
             <td className="py-2" />
