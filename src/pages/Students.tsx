@@ -103,19 +103,19 @@ export default function Students() {
     })
     return `MHS${String(max + 1).padStart(3, '0')}`
   }
-  // Auto-fill the code field with the next free code whenever the form is
-  // empty and we are not editing. The field stays editable — change it if needed.
+  // Auto-fill the code field with the next free code whenever the Add drawer
+  // opens and the field is empty. The field stays editable — change it if needed.
   useEffect(() => {
-    if (!editing && code === '' && !loading) setCode(nextCode(rows))
+    if (drawer === 'student' && !editing && code === '' && !loading) setCode(nextCode(rows))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, editing, loading])
+  }, [rows, editing, loading, drawer])
 
   const filtered = rows.filter((r) => (r.full_name + r.student_code).toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => a.student_code.localeCompare(b.student_code))
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   function openAddStudent() {
-    setEditing(null); setCode(''); setName(''); setGender('Male'); setGuardian(''); setPhone(''); setError(null)
+    setEditing(null); setCode(nextCode(rows)); setName(''); setGender('Male'); setGuardian(''); setPhone(''); setError(null)
     openDrawer('student')
   }
   function openEditStudent(r: Student) {
