@@ -28,7 +28,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null)
     const payload: Record<string, unknown> = {}
-    fields.forEach((f) => { payload[f.key] = f.type === 'number' ? Number(form[f.key] ?? 0) : form[f.key] ?? '' })
+    fields.forEach((f) => { payload[f.key] = f.type === 'number' ? (form[f.key] === '' || form[f.key] == null ? null : Number(form[f.key])) : form[f.key] ?? '' })
     try {
       if (editing) await updateRow(table, editing.id, payload)
       else await insertRow(table, payload)
