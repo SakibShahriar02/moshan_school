@@ -2,29 +2,11 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { fetchTable, insertRow, updateRow, deleteRow } from '../lib/api'
 import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading } from '../components/ui'
+import Drawer from '../components/Drawer'
 import { isValidStudentCode } from '../lib/validation'
 
 interface Student { id: string; student_code: string; full_name: string; gender?: string; guardian_name?: string; guardian_phone?: string }
 interface Enrolment { id: string; student_id: string; academic_year_id: string; class_id: string; section_id: string; group_id: string; roll_number: number }
-
-/** Slide-over drawer (right side panel) used for Add / Edit / Enrol forms. */
-function Drawer({ title, sub, onClose, open, children }: { title: string; sub?: string; onClose: () => void; open: boolean; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
-      <div className={`absolute inset-0 bg-black/40 transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
-      <div className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-xl transition-transform duration-300 ${open ? 'translate-x-0' : 'translate-x-full'}`}>
-        <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold text-navy-700">{title}</h2>
-            {sub && <p className="text-sm text-gray-500">{sub}</p>}
-          </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-xl leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700">×</button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-      </div>
-    </div>
-  )
-}
 
 export default function Students() {
   const [tab, setTab] = useState<'students' | 'enrolment'>('students')
@@ -56,7 +38,6 @@ export default function Students() {
   const [enrolError, setEnrolError] = useState<string | null>(null)
 
   const [drawer, setDrawer] = useState<'student' | 'enrol' | null>(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -75,24 +56,6 @@ export default function Students() {
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
-
-  function openDrawer(d: 'student' | 'enrol') {
-    setDrawer(d)
-    setTimeout(() => setDrawerOpen(true), 20)
-  }
-  function closeDrawer() {
-    setDrawerOpen(false)
-    setTimeout(() => setDrawer(null), 300)
-  }
-  // Close the drawer with Escape, and stop the page scrolling behind it.
-  useEffect(() => {
-    if (!drawer) return
-    document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeDrawer() }
-    window.addEventListener('keydown', onKey)
-    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', onKey) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawer])
 
   /** Next free student code: one past the highest MHS number in use (MHS001, MHS002, …). */
   function nextCode(list: Student[]): string {
@@ -116,11 +79,11 @@ export default function Students() {
 
   function openAddStudent() {
     setEditing(null); setCode(nextCode(rows)); setName(''); setGender('Male'); setGuardian(''); setPhone(''); setError(null)
-    openDrawer('student')
+    setDrawer('student')
   }
   function openEditStudent(r: Student) {
     setEditing(r); setCode(r.student_code); setName(r.full_name); setGender(r.gender ?? 'Male'); setGuardian(r.guardian_name ?? ''); setPhone(r.guardian_phone ?? ''); setError(null)
-    openDrawer('student')
+    setDrawer('student')
   }
 
   async function save(e: React.FormEvent) {
@@ -132,7 +95,7 @@ export default function Students() {
       if (editing) await updateRow('students', editing.id, { student_code: code.toUpperCase(), full_name: name, gender, guardian_name: guardian, guardian_phone: phone || null })
       else await insertRow('students', { student_code: code.toUpperCase(), full_name: name, gender, guardian_name: guardian, guardian_phone: phone || null })
       setCode(''); setName(''); setGuardian(''); setPhone(''); setEditing(null)
-      closeDrawer()
+      setDrawer(null)
       await load()
     } catch (err) { setError(err instanceof Error ? err.message : 'Save failed') }
   }
@@ -161,7 +124,7 @@ export default function Students() {
 
   function openEnrol() {
     setEnrolStudentId(''); setEnrolClassId(''); setEnrolSectionId(''); setEnrolGroupId(''); setEnrolRoll(''); setEnrolMsg(null); setEnrolError(null)
-    openDrawer('enrol')
+    setDrawer('enrol')
   }
 
   async function enrol(e: React.FormEvent) {
@@ -172,7 +135,7 @@ export default function Students() {
     try {
       await insertRow('enrollments', { student_id: enrolStudentId, academic_year_id: enrolYearId, class_id: enrolClassId, section_id: enrolSectionId, group_id: enrolGroupId, roll_number: roll })
       setEnrolStudentId(''); setEnrolRoll('')
-      closeDrawer()
+      setDrawer(null)
       await load()
     } catch (err) { setEnrolError(err instanceof Error ? err.message : 'Enrolment failed — the student or roll may already be enrolled here.') }
   }
@@ -248,8 +211,7 @@ export default function Students() {
         </Card>
       )}
 
-      {drawer === 'student' && (
-        <Drawer title={editing ? 'Edit Student' : 'Add Student'} sub="Student code is filled in automatically with the next free MHS number — change it if needed." onClose={closeDrawer} open={drawerOpen}>
+      <Drawer title={editing ? 'Edit Student' : 'Add Student'} sub="Student code is filled in automatically with the next free MHS number — change it if needed." onClose={() => setDrawer(null)} open={drawer === 'student'}>
           <form onSubmit={save} className="space-y-4">
             <div><label className="mb-1 block text-sm font-medium text-gray-700">Student ID</label>
               <Input value={code} onChange={(e) => setCode(e.target.value)} /></div>
@@ -264,14 +226,12 @@ export default function Students() {
             {error && <p className="text-sm text-red-600">{error}</p>}
             <div className="flex gap-2 pt-2">
               <Btn type="submit" className="flex-1 justify-center">{editing ? 'Update' : 'Add Student'}</Btn>
-              <BtnGhost type="button" onClick={closeDrawer}>Cancel</BtnGhost>
+              <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
             </div>
           </form>
-        </Drawer>
-      )}
+      </Drawer>
 
-      {drawer === 'enrol' && (
-        <Drawer title="Enrol Student" sub="Roll is filled with the next free roll for that class and section; change it if needed." onClose={closeDrawer} open={drawerOpen}>
+      <Drawer title="Enrol Student" sub="Roll is filled with the next free roll for that class and section; change it if needed." onClose={() => setDrawer(null)} open={drawer === 'enrol'}>
           <form onSubmit={enrol} className="space-y-4">
             <div><label className="mb-1 block text-sm font-medium text-gray-700">Student</label>
               <Select value={enrolStudentId} onChange={(e) => setEnrolStudentId(e.target.value)} className="w-full">
@@ -305,11 +265,10 @@ export default function Students() {
             {unenrolled.length === 0 && rows.length > 0 && <p className="text-sm text-gray-500">Every student is already enrolled for the selected year.</p>}
             <div className="flex gap-2 pt-2">
               <Btn type="submit" className="flex-1 justify-center">Enrol</Btn>
-              <BtnGhost type="button" onClick={closeDrawer}>Cancel</BtnGhost>
+              <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
             </div>
           </form>
-        </Drawer>
-      )}
+      </Drawer>
     </div>
   )
 }
