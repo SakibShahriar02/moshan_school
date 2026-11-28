@@ -1,0 +1,109 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { callPublishResults } from '../lib/api'
+import { Card, CardHeader, Btn, BtnGhost, Select, Empty, Loading, Badge } from '../components/ui'
+
+const FLOW = ['draft', 'submitted', 'approved', 'published', 'locked'] as const
+
+export default function Results() {
+  const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
+  const [examId, setExamId] = useState('')
+  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string } } }[]>([])
+  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    supabase.from('exams').select('id,name,academic_year_id').then(({ data }) => setExams((data ?? []) as never))
+  }, [])
+
+  async function load() {
+    if (!examId) return
+    setLoading(true)
+    const { data, error: err } = await supabase.from('results')
+      .select('id,total_marks,gpa,grade,status,passed,merit_position,enrollments(roll_number,students(full_name,student_code))')
+      .eq('exam_id', examId).order('merit_position', { ascending: true, nullsFirst: false })
+    if (err) setError(err.message); else setResults((data ?? []) as never)
+    setLoading(false)
+  }
+  useEffect(() => { load() }, [examId])
+
+  async function advance(id: string, next: string) {
+    setBusy(true); setError(null)
+    const { error: err } = await supabase.from('results').update({ status: next }).eq('id', id)
+    if (err) setError(err.message)
+    else { setMessage(`Result moved to ${next}.`); await load() }
+    setBusy(false)
+  }
+  async function publish() {
+    if (!examId) return
+    if (!confirm('Publish results? The server will verify every required mark is complete, compute GPA server-side, rank merit positions and lock the results. Incomplete results will block publishing.')) return
+    setBusy(true); setError(null); setMessage(null)
+    try {
+      const data = await callPublishResults(examId)
+      setMessage(`Published ${String((data as { published?: number })?.published ?? '')} result(s) for this exam.`)
+      await load()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Publish failed — check that all marks are entered and submitted.') }
+    finally { setBusy(false) }
+  }
+  async function unlock(id: string) {
+    if (!confirm('Unlock this published result for correction? The unlock is recorded in the audit log.')) return
+    setBusy(true)
+    const { error: err } = await supabase.from('results').update({ status: 'approved' }).eq('id', id)
+    if (err) setError(err.message); else await load()
+    setBusy(false)
+  }
+
+  const nextOf = (s: string) => {
+    const i = FLOW.indexOf(s as (typeof FLOW)[number])
+    return i >= 0 && i < FLOW.length - 1 ? FLOW[i + 1] : null
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-navy-700">Result Processing</h1>
+      <Card>
+        <CardHeader title="Workflow" sub="Draft → Submitted → Approved → Published → Locked. Published results cannot be edited without an authorized unlock; every change is written to the audit log." />
+        <div className="flex flex-wrap gap-2 p-5">
+          {FLOW.map((s, i) => (
+            <span key={s} className="flex items-center gap-2">
+              <Badge tone={s === 'published' ? 'green' : s === 'locked' ? 'blue' : 'gray'}>{s}</Badge>
+              {i < FLOW.length - 1 && <span className="text-gray-400">→</span>}
+            </span>))}
+        </div>
+        <div className="flex flex-wrap gap-3 px-5 pb-5">
+          <Select value={examId} onChange={(e) => setExamId(e.target.value)}><option value="">Select exam…</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
+          <Btn onClick={publish} disabled={!examId || busy}>{busy ? 'Working…' : 'Calculate & Publish (server-side)'}</Btn>
+          <BtnGhost onClick={load}>Refresh</BtnGhost>
+        </div>
+        {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
+        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
+      </Card>
+      <Card>
+        <CardHeader title={`Results (${results.length})`} />
+        {loading ? <Loading /> : results.length === 0 ? <Empty text="No results for this exam yet. Publish from above once all marks are submitted." /> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Merit</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3">Student</th><th className="px-5 py-3">Total</th><th className="px-5 py-3">GPA</th><th className="px-5 py-3">Grade</th><th className="px-5 py-3">Result</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+            <tbody>{results.map((r) => (
+              <tr key={r.id} className="border-b hover:bg-gray-50">
+                <td className="px-5 py-3">{r.merit_position ?? '—'}</td>
+                <td className="px-5 py-3">{r.enrollments.roll_number}</td>
+                <td className="px-5 py-3">{r.enrollments.students.full_name}<span className="block text-xs text-gray-400">{r.enrollments.students.student_code}</span></td>
+                <td className="px-5 py-3">{r.total_marks}</td>
+                <td className="px-5 py-3">{r.gpa.toFixed(2)}</td>
+                <td className="px-5 py-3">{r.grade}</td>
+                <td className="px-5 py-3"><Badge tone={r.passed ? 'green' : 'red'}>{r.passed ? 'Pass' : 'Fail'}</Badge></td>
+                <td className="px-5 py-3 capitalize">{r.status}</td>
+                <td className="px-5 py-3 text-right space-x-2">
+                  {nextOf(r.status) && r.status !== 'published' && r.status !== 'locked' && (
+                    <button className="text-emerald-700 hover:underline" disabled={busy} onClick={() => advance(r.id, nextOf(r.status)!)}>Move to {nextOf(r.status)}</button>)}
+                  {(r.status === 'published' || r.status === 'locked') && (
+                    <button className="text-amber-700 hover:underline" disabled={busy} onClick={() => unlock(r.id)}>Unlock</button>)}
+                </td>
+              </tr>))}</tbody>
+          </table></div>)}
+      </Card>
+    </div>
+  )
+}

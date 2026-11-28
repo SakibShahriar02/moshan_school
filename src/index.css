@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { @apply bg-gray-100 text-gray-800 antialiased; }
+
+@media print {
+  body { background: white; }
+  .no-print { display: none !important; }
+  .print-area { box-shadow: none !important; margin: 0 !important; width: 210mm; min-height: 297mm; }
+}
