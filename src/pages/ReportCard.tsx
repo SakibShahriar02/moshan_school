@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, Select, Empty } from '../components/ui'
 import BengaliReportCard, { type BengaliSubjectRow, type BengaliSettings } from '../components/BengaliReportCard'
 
 export default function ReportCard() {
+  const schoolName = useSchoolName()
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
   const [years, setYears] = useState<{ id: string; name: string }[]>([])
   const [results, setResults] = useState<{ id: string; enrollment_id: string; total_marks: number; gpa: number; grade: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string }; sections: { name: string }; groups: { name: string } } }[]>([])
@@ -120,7 +122,7 @@ export default function ReportCard() {
       ) : (
         <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-8 text-gray-800">
           <div className="text-center border-b-2 border-navy-700 pb-4">
-            <h1 className="text-2xl font-bold text-navy-700">Mosan High School</h1>
+            <h1 className="text-2xl font-bold text-navy-700">{schoolName}</h1>
             <p className="text-sm text-gray-500">মোসান উচ্চ বিদ্যালয়</p>
             <p className="mt-1 text-sm font-semibold">Academic Transcript — {examName}</p>
           </div>
