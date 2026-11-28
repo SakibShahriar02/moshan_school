@@ -5,18 +5,22 @@ import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading } from '
 import Drawer from '../components/Drawer'
 
 interface Profile { id: string; full_name: string; email: string; phone?: string | null }
-interface Assignment { id: string; teacher_id: string; class_id: string; subject_id: string; classes?: { name: string }; subjects?: { name: string } }
+interface Assignment { id: string; teacher_id: string; class_id: string; section_id: string | null; subject_id: string; academic_year_id: string; classes?: { name: string }; subjects?: { name: string } }
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState<Profile[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([])
   const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([])
+  const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
+  const [sections, setSections] = useState<{ id: string; name: string; class_id: string }[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [teacherId, setTeacherId] = useState('')
   const [classId, setClassId] = useState('')
   const [subjectId, setSubjectId] = useState('')
+  const [assignYearId, setAssignYearId] = useState('')
+  const [assignSectionId, setAssignSectionId] = useState('')
   const [newName, setNewName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -35,23 +39,26 @@ export default function Teachers() {
   async function load() {
     setLoading(true)
     try {
-      const [p, c, s, a, r] = await Promise.all([
+      const [p, c, s, a, r, y, sec] = await Promise.all([
         fetchTable<Profile>('profiles'),
         fetchTable<{ id: string; name: string }>('classes'),
         fetchTable<{ id: string; name: string }>('subjects'),
         fetchTable<Assignment>('teacher_assignments'),
         fetchTable<{ user_id: string; role: string }>('user_roles'),
+        fetchTable<{ id: string; name: string; is_current?: boolean }>('academic_years'),
+        fetchTable<{ id: string; name: string; class_id: string }>('sections'),
       ])
       // Only profiles with the teacher role (admins and head teachers are not teachers).
       const teacherIds = new Set(r.filter((x) => x.role === 'teacher').map((x) => x.user_id))
-      setTeachers(p.filter((x) => teacherIds.has(x.id))); setClasses(c); setSubjects(s); setAssignments(a)
+      setTeachers(p.filter((x) => teacherIds.has(x.id))); setClasses(c); setSubjects(s); setAssignments(a); setYears(y); setSections(sec)
+      if (y.length && !assignYearId) setAssignYearId((y.find((v) => v.is_current) ?? y[0]).id)
     } catch (e) { setError(e instanceof Error ? e.message : 'Load failed') }
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
 
   function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
-  function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setError(null); setDrawer('assign') }
+  function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setAssignSectionId(''); setAssignYearId(years.length ? (years.find((v) => v.is_current) ?? years[0]).id : ''); setError(null); setDrawer('assign') }
   function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditEmail(t.email); setEditPhone(t.phone ?? ''); setEditPassword(''); setError(null); setNotice(null); setDrawer('edit') }
 
   async function saveEdit(e: React.FormEvent) {
@@ -106,9 +113,16 @@ export default function Teachers() {
 
   async function assign(e: React.FormEvent) {
     e.preventDefault()
-    if (!teacherId || !classId || !subjectId) { setError('Choose teacher, class and subject.'); return }
-    try { await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, subject_id: subjectId }); setError(null); setDrawer(null); await load() }
-    catch (err) { setError(err instanceof Error ? err.message : 'Assignment failed — the teacher may already be assigned.') }
+    if (!teacherId || !classId || !subjectId || !assignYearId) { setError('Choose academic year, teacher, class and subject.'); return }
+    try {
+      // academic_year_id is NOT NULL in the database — without it the insert
+      // fails and the teacher ends up with no assignment, so their marks
+      // are then refused by RLS ("teacher write own marks" checks for a
+      // matching assignment). section_id null means "all sections".
+      await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, section_id: assignSectionId || null, subject_id: subjectId, academic_year_id: assignYearId })
+      setError(null); setDrawer(null); await load()
+    }
+    catch (err) { setError(err instanceof Error ? err.message : 'Assignment failed.') }
   }
 
   return (
@@ -137,11 +151,13 @@ export default function Teachers() {
         <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign}>+ Assign Teacher</Btn>} />
         {loading ? <Loading /> : assignments.length === 0 ? <Empty text="No teacher assignments yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Teacher</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Subject</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Teacher</th><th className="px-5 py-3">Year</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Subject</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
             <tbody>{assignments.map((a) => (
               <tr key={a.id} className="border-b hover:bg-gray-50">
                 <td className="px-5 py-3">{teachers.find((t) => t.id === a.teacher_id)?.full_name ?? a.teacher_id.slice(0, 8)}</td>
+                <td className="px-5 py-3">{years.find((y) => y.id === a.academic_year_id)?.name ?? '—'}</td>
                 <td className="px-5 py-3">{classes.find((c) => c.id === a.class_id)?.name ?? '—'}</td>
+                <td className="px-5 py-3">{a.section_id ? sections.find((s) => s.id === a.section_id)?.name ?? '—' : 'All'}</td>
                 <td className="px-5 py-3">{subjects.find((s) => s.id === a.subject_id)?.name ?? '—'}</td>
                 <td className="px-5 py-3 text-right"><button className="text-red-600 hover:underline" onClick={async () => { if (confirm('Remove this assignment?')) { await deleteRow('teacher_assignments', a.id); await load() } }}>Remove</button></td>
               </tr>))}</tbody>
@@ -187,13 +203,21 @@ export default function Teachers() {
 
       <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects." open={drawer === 'assign'} onClose={() => setDrawer(null)}>
         <form onSubmit={assign} className="space-y-4">
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Academic year</label>
+            <Select value={assignYearId} onChange={(e) => setAssignYearId(e.target.value)} className="w-full">
+              <option value="">Year…</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name}{y.is_current ? ' (current)' : ''}</option>)}
+            </Select></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Teacher</label>
             <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className="w-full">
               <option value="">Teacher…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.email})</option>)}
             </Select></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
-            <Select value={classId} onChange={(e) => setClassId(e.target.value)} className="w-full">
+            <Select value={classId} onChange={(e) => { setClassId(e.target.value); setAssignSectionId('') }} className="w-full">
               <option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Section (optional — blank means all sections)</label>
+            <Select value={assignSectionId} onChange={(e) => setAssignSectionId(e.target.value)} className="w-full">
+              <option value="">All sections</option>{sections.filter((s) => !classId || s.class_id === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Subject</label>
             <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="w-full">
