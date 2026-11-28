@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Users, GraduationCap, CalendarDays, Layers, BookOpen, ClipboardList, PenLine, BarChart3, FileText, Printer, FileSpreadsheet, UserCog, ScrollText, Settings, LogOut, School } from 'lucide-react'
+import { LayoutDashboard, Users, GraduationCap, CalendarDays, Layers, BookOpen, ClipboardList, ListChecks, PenLine, BarChart3, FileText, Printer, FileSpreadsheet, UserCog, ScrollText, Settings, LogOut, School } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
 import { cn } from '../lib/utils'
@@ -14,6 +14,7 @@ const NAV = [
   { to: '/groups', label: 'Groups', icon: Users, roles: ['admin'] },
   { to: '/subjects', label: 'Subjects', icon: BookOpen, roles: ['admin', 'head_teacher'] },
   { to: '/exams', label: 'Examinations', icon: ClipboardList, roles: ['admin', 'head_teacher'] },
+  { to: '/exam-subjects', label: 'Exam Subjects', icon: ListChecks, roles: ['admin', 'head_teacher'] },
   { to: '/marks', label: 'Marks Entry', icon: PenLine, roles: ['admin', 'teacher', 'head_teacher'] },
   { to: '/results', label: 'Result Processing', icon: BarChart3, roles: ['admin', 'head_teacher'] },
   { to: '/tabulation', label: 'Tabulation Sheets', icon: FileText, roles: ['admin', 'teacher', 'head_teacher'] },
