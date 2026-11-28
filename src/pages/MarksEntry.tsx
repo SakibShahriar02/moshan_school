@@ -46,6 +46,13 @@ export default function MarksEntry() {
 
   const examSubject = useMemo(() => examSubjects.find((es) => es.exam_id === examId && es.subject_id === subjectId), [examSubjects, examId, subjectId])
   const maxima = examSubject?.components ?? { cq: 0, mcq: 0, practical: 0, written: 0 }
+  // Only components with a maximum above 0 get a column. If none has a
+  // maximum (a misconfigured exam subject), fall back to all four so the
+  // misconfiguration stays visible instead of an empty grid.
+  const visibleComponents = useMemo((): (typeof COMPONENTS)[number][] => {
+    const visible = COMPONENTS.filter((c) => (maxima[c] ?? 0) > 0)
+    return visible.length ? visible : [...COMPONENTS]
+  }, [maxima])
 
   async function loadStudents() {
     if (!yearId || !examId || !classId || !sectionId || !subjectId) { setError('Select academic year, exam, class, section and subject first.'); return }
@@ -80,7 +87,7 @@ export default function MarksEntry() {
   }
   function rowError(r: MarkRow): string | null {
     if (r.absent) return null
-    for (const c of COMPONENTS) {
+    for (const c of visibleComponents) {
       const v = r[c] === '' ? null : Number(r[c])
       const err = validateMark(v, maxima[c] ?? 0, false)
       if (err) return `${c.toUpperCase()}: ${err}`
@@ -94,7 +101,7 @@ export default function MarksEntry() {
     const bad = rows.map(rowError).filter(Boolean)
     if (bad.length) { setError(`Fix validation errors first: ${bad[0]}`); return }
     if (status === 'submitted') {
-      const missing = rows.filter((r) => !r.absent && COMPONENTS.every((c) => r[c] === ''))
+      const missing = rows.filter((r) => !r.absent && visibleComponents.every((c) => r[c] === ''))
       if (missing.length) { setError(`Cannot submit: ${missing.length} student(s) have no marks entered (missing ≠ absent ≠ zero). Enter marks or tick AB.`); return }
     }
     setSaving(true); setError(null)
@@ -127,7 +134,7 @@ export default function MarksEntry() {
         const cells = line.split('\t')
         const target = next[rowIdx + k]
         if (!target) return
-        COMPONENTS.forEach((c, j) => { if (cells[j] !== undefined && cells[j] !== '') target[c] = cells[j].trim() })
+        visibleComponents.forEach((c, j) => { if (cells[j] !== undefined && cells[j] !== '') target[c] = cells[j].trim() })
       })
       return next
     })
@@ -137,7 +144,7 @@ export default function MarksEntry() {
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>, rowIdx: number, colIdx: number) {
     const inputs = gridRef.current?.querySelectorAll<HTMLInputElement>('input[data-cell]')
     if (!inputs) return
-    const cols = 4
+    const cols = visibleComponents.length
     const idx = rowIdx * cols + colIdx
     if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); inputs[idx + cols]?.focus() }
     if (e.key === 'ArrowUp') { e.preventDefault(); inputs[idx - cols]?.focus() }
@@ -158,7 +165,7 @@ export default function MarksEntry() {
           <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}><option value="">Subject…</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
           <Btn onClick={loadStudents} disabled={loading}>{loading ? 'Loading…' : 'Load Students'}</Btn>
         </div>
-        {examSubject && <p className="px-5 pb-4 text-sm text-gray-500">Component maxima — CQ {maxima.cq} · MCQ {maxima.mcq} · Practical {maxima.practical} · Written {maxima.written} · Full marks {examSubject.subjects.full_marks}. Marks above a maximum are rejected on the frontend and by the database trigger.</p>}
+        {examSubject && <p className="px-5 pb-4 text-sm text-gray-500">Component maxima — {visibleComponents.map((c) => `${c.toUpperCase()} ${maxima[c]}`).join(' · ')} · Full marks {examSubject.subjects.full_marks}. Marks above a maximum are rejected on the frontend and by the database trigger.</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
       </Card>
@@ -169,17 +176,17 @@ export default function MarksEntry() {
             <table ref={gridRef} className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500">
                 <th className="px-4 py-3">Roll</th><th className="px-4 py-3">Student</th>
-                {COMPONENTS.map((c) => <th key={c} className="px-2 py-3">{c.toUpperCase()} (max {maxima[c]})</th>)}
+                {visibleComponents.map((c) => <th key={c} className="px-2 py-3">{c.toUpperCase()} (max {maxima[c]})</th>)}
                 <th className="px-4 py-3">Total</th><th className="px-4 py-3">Absent</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Error</th>
               </tr></thead>
               <tbody>{rows.map((r, i) => {
-                const total = r.absent ? 'AB' : COMPONENTS.reduce((a, c) => a + (r[c] === '' ? 0 : Number(r[c]) || 0), 0)
+                const total = r.absent ? 'AB' : visibleComponents.reduce((a, c) => a + (r[c] === '' ? 0 : Number(r[c]) || 0), 0)
                 const err = rowError(r)
                 return (
                   <tr key={r.enrollmentId} className="border-b hover:bg-gray-50">
                     <td className="px-4 py-2 font-medium">{r.roll}</td>
                     <td className="px-4 py-2">{r.name}<span className="block text-xs text-gray-400">{r.code}</span></td>
-                    {COMPONENTS.map((c, j) => (
+                    {visibleComponents.map((c, j) => (
                       <td key={c} className="px-1 py-2">
                         <input data-cell value={r[c]} disabled={r.absent} inputMode="decimal"
                           onChange={(e) => setCell(i, c, e.target.value)}
@@ -199,7 +206,7 @@ export default function MarksEntry() {
             <Btn onClick={() => saveAll('draft')} disabled={saving}>{saving ? 'Saving…' : 'Save Draft'}</Btn>
             <Btn onClick={() => saveAll('submitted')} disabled={saving} className="bg-navy-700 hover:bg-navy-600">Submit for Approval</Btn>
             <BtnGhost onClick={loadStudents}>Reload</BtnGhost>
-            <span className="text-xs text-gray-500 self-center">Tip: paste a block copied from Excel (CQ / MCQ / Practical / Written columns) into any cell. Arrow keys / Enter move between cells. Missing ≠ Absent (AB) ≠ 0.</span>
+            <span className="text-xs text-gray-500 self-center">Tip: paste a block copied from Excel ({visibleComponents.map((c) => c.toUpperCase()).join(' / ')} columns, in that order) into any cell. Arrow keys / Enter move between cells. Missing ≠ Absent (AB) ≠ 0.</span>
           </div>
         </Card>)}
       {rows.length === 0 && !loading && <Card><Empty text="No students loaded yet — set the filters and click Load Students." /></Card>}
