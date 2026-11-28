@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { fetchTable, insertRow, updateRow, deleteRow } from '../lib/api'
-import { Card, CardHeader, Btn, BtnGhost, Input, Empty, Loading } from '../components/ui'
+import { Card, CardHeader, Btn, BtnGhost, Input, Empty, Loading, Select } from '../components/ui'
+import Drawer from '../components/Drawer'
 
 interface Field { key: string; label: string; type?: 'text' | 'number' | 'select'; options?: string[] }
 interface Row { id: string; [k: string]: unknown }
 
-/** Small reusable CRUD page for config tables (academic years, groups, subjects, exams). */
+/** Small reusable CRUD page for config tables (academic years, groups, subjects, exams). Add / Edit open in a slide-over drawer. */
 export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   title: string; sub: string; table: string; fields: Field[]; orderBy?: string
 }) {
@@ -14,6 +15,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState<Row | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -25,6 +27,13 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   }
   useEffect(() => { load() }, [table])
 
+  function openAdd() { setEditing(null); setForm({}); setError(null); setDrawerOpen(true) }
+  function openEdit(r: Row) {
+    setEditing(r)
+    setForm(Object.fromEntries(fields.map((f) => [f.key, String(r[f.key] ?? '')])))
+    setError(null); setDrawerOpen(true)
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null)
     const payload: Record<string, unknown> = {}
@@ -32,7 +41,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
     try {
       if (editing) await updateRow(table, editing.id, payload)
       else await insertRow(table, payload)
-      setForm({}); setEditing(null); await load()
+      setForm({}); setEditing(null); setDrawerOpen(false); await load()
     } catch (err) { setError(err instanceof Error ? err.message : 'Save failed') }
   }
 
@@ -40,22 +49,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">{title}</h1>
       <Card>
-        <CardHeader title={editing ? 'Edit' : 'Add'} sub={sub} />
-        <form onSubmit={save} className="flex flex-wrap gap-3 p-5">
-          {fields.map((f) => f.type === 'select' ? (
-            <select key={f.key} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className="rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white">
-              <option value="">{f.label}…</option>{f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
-          ) : (
-            <Input key={f.key} type={f.type ?? 'text'} placeholder={f.label} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className="w-48" />
-          ))}
-          <Btn type="submit">{editing ? 'Update' : 'Add'}</Btn>
-          {editing && <BtnGhost type="button" onClick={() => { setEditing(null); setForm({}) }}>Cancel</BtnGhost>}
-        </form>
-        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
-      </Card>
-      <Card>
-        <CardHeader title={`${title} (${rows.length})`} />
+        <CardHeader title={`${title} (${rows.length})`} sub={sub} action={<Btn onClick={openAdd}>+ Add</Btn>} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty text="No records yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500">{fields.map((f) => <th key={f.key} className="px-5 py-3">{f.label}</th>)}<th className="px-5 py-3 text-right">Actions</th></tr></thead>
@@ -63,12 +57,34 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
               <tr key={r.id} className="border-b hover:bg-gray-50">
                 {fields.map((f) => <td key={f.key} className="px-5 py-3">{String(r[f.key] ?? '—')}</td>)}
                 <td className="px-5 py-3 text-right space-x-2">
-                  <button className="text-emerald-700 hover:underline" onClick={() => { setEditing(r); setForm(Object.fromEntries(fields.map((f) => [f.key, String(r[f.key] ?? '')]))) }}>Edit</button>
+                  <button className="text-emerald-700 hover:underline" onClick={() => openEdit(r)}>Edit</button>
                   <button className="text-red-600 hover:underline" onClick={async () => { if (confirm('Delete this record?')) { await deleteRow(table, r.id); await load() } }}>Delete</button>
                 </td>
               </tr>))}</tbody>
           </table></div>)}
       </Card>
+
+      <Drawer title={editing ? 'Edit' : 'Add'} sub={sub} open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+        <form onSubmit={save} className="space-y-4">
+          {fields.map((f) => (
+            <div key={f.key}>
+              <label className="mb-1 block text-sm font-medium text-gray-700">{f.label}</label>
+              {f.type === 'select' ? (
+                <Select value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className="w-full">
+                  <option value="">{f.label}…</option>{f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+                </Select>
+              ) : (
+                <Input type={f.type ?? 'text'} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+              )}
+            </div>
+          ))}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2 pt-2">
+            <Btn type="submit" className="flex-1 justify-center">{editing ? 'Update' : 'Add'}</Btn>
+            <BtnGhost type="button" onClick={() => setDrawerOpen(false)}>Cancel</BtnGhost>
+          </div>
+        </form>
+      </Drawer>
     </div>
   )
 }
