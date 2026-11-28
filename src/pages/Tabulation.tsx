@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, Select, Empty, Loading, Badge } from '../components/ui'
 import { exportTabulation, type TabulationRow } from '../lib/excel'
 
 export default function Tabulation() {
+  const schoolName = useSchoolName()
   const [exams, setExams] = useState<{ id: string; name: string }[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([])
   const [examId, setExamId] = useState('')
@@ -43,7 +45,7 @@ export default function Tabulation() {
           <Select value={examId} onChange={(e) => setExamId(e.target.value)}><option value="">Exam…</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
           <Select value={classId} onChange={(e) => setClassId(e.target.value)}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           <Btn onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Load Tabulation'}</Btn>
-          {rows.length > 0 && <Btn onClick={() => exportTabulation(rows, 'Mosan High School', `${exams.find((x) => x.id === examId)?.name ?? ''} — ${classes.find((c) => c.id === classId)?.name ?? ''}`, 'tabulation.xlsx')} className="bg-navy-700 hover:bg-navy-600">Export XLSX</Btn>}
+          {rows.length > 0 && <Btn onClick={() => exportTabulation(rows, schoolName, `${exams.find((x) => x.id === examId)?.name ?? ''} — ${classes.find((c) => c.id === classId)?.name ?? ''}`, 'tabulation.xlsx')} className="bg-navy-700 hover:bg-navy-600">Export XLSX</Btn>}
         </div>
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>
