@@ -72,11 +72,11 @@ export async function exportStudentDB(students: Record<string, unknown>[], filen
 
 export async function exportSubjectMarks(
   rows: { roll: number; name: string; studentCode: string; cq: number | null; mcq: number | null; practical: number | null; written: number | null; total: number | null; grade: string; absent: boolean }[],
-  subject: string, meta: string, filename: string,
+  school: string, subject: string, meta: string, filename: string,
 ) {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Subject Marks')
-  titleBlock(ws, 'Mosan High School', `Subject-wise Marks — ${subject}`, meta)
+  titleBlock(ws, school, `Subject-wise Marks — ${subject}`, meta)
   ws.addRow([])
   const hr = ws.addRow(['Roll', 'Student ID', 'Name', 'CQ', 'MCQ', 'Practical', 'Written', 'Total', 'Grade'])
   styleHeader(hr)
