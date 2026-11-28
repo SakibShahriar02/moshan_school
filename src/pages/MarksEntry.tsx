@@ -228,7 +228,7 @@ export default function MarksEntry() {
           <div className="overflow-x-auto">
             <table ref={gridRef} className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500">
-                <th className="px-4 py-3">Roll</th><th className="px-4 py-3">Student</th>
+                <th className="px-4 py-3">Roll</th><th className="sticky left-0 bg-gray-50 px-4 py-3 shadow-[1px_0_0_0_#e5e7eb]">Student</th>
                 {visibleComponents.map((c) => <th key={c} className="px-2 py-3">{c.toUpperCase()} (max {maxima[c]})</th>)}
                 <th className="px-4 py-3">Total</th><th className="px-4 py-3">Absent</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Error</th>{canApprove && <th className="px-4 py-3 text-right">Actions</th>}
               </tr></thead>
@@ -238,7 +238,7 @@ export default function MarksEntry() {
                 return (
                   <tr key={r.enrollmentId} className="border-b hover:bg-gray-50">
                     <td className="px-4 py-2 font-medium">{r.roll}</td>
-                    <td className="px-4 py-2">{r.name}<span className="block text-xs text-gray-400">{r.code}</span></td>
+                    <td className="sticky left-0 bg-white px-4 py-2 shadow-[1px_0_0_0_#e5e7eb]">{r.name}<span className="block text-xs text-gray-400">{r.code}</span></td>
                     {visibleComponents.map((c, j) => (
                       <td key={c} className="px-1 py-2">
                         <input data-cell value={r[c]} disabled={r.absent} inputMode="decimal"
