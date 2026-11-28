@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchTable, insertRow, deleteRow } from '../lib/api'
+import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, Input, Select, Empty, Loading } from '../components/ui'
 
 interface Profile { id: string; full_name: string; email: string }
@@ -15,6 +16,12 @@ export default function Teachers() {
   const [teacherId, setTeacherId] = useState('')
   const [classId, setClassId] = useState('')
   const [subjectId, setSubjectId] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addedMsg, setAddedMsg] = useState<string | null>(null)
 
   async function load() {
     setLoading(true)
@@ -31,6 +38,23 @@ export default function Teachers() {
   }
   useEffect(() => { load() }, [])
 
+  async function addTeacher(e: React.FormEvent) {
+    e.preventDefault(); setError(null); setAddedMsg(null)
+    if (!newName.trim() || !newEmail.trim() || !newPassword) { setError('Full name, email and a temporary password are required.'); return }
+    setAdding(true)
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke('create-teacher', {
+        body: { full_name: newName.trim(), email: newEmail.trim(), password: newPassword, phone: newPhone.trim() || null },
+      })
+      if (fnErr) throw new Error(fnErr.message)
+      if (data && data.ok === false) throw new Error(data.error || 'Failed to add teacher.')
+      setAddedMsg(`Teacher added: ${newName.trim()} (${newEmail.trim()}). They can sign in with this email and the temporary password — ask them to change it after first sign-in.`)
+      setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword('')
+      await load()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to add teacher.') }
+    finally { setAdding(false) }
+  }
+
   async function assign(e: React.FormEvent) {
     e.preventDefault()
     if (!teacherId || !classId || !subjectId) { setError('Choose teacher, class and subject.'); return }
@@ -41,6 +65,17 @@ export default function Teachers() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Teacher Management</h1>
+      <Card><CardHeader title="Add Teacher" sub="Creates the teacher's sign-in account and teacher role. They sign in with this email and the temporary password." />
+        <form onSubmit={addTeacher} className="flex flex-wrap gap-3 p-5">
+          <Input placeholder="Full name" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-48" />
+          <Input placeholder="Email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-56" />
+          <Input placeholder="Phone (optional)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} className="w-40" />
+          <Input placeholder="Temporary password (min 8 characters)" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-56" />
+          <Btn type="submit" disabled={adding}>{adding ? 'Adding…' : 'Add Teacher'}</Btn>
+        </form>
+        {addedMsg && <p className="px-5 pb-4 text-sm text-emerald-700">{addedMsg}</p>}
+        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
+      </Card>
       <Card><CardHeader title="Assign Teacher to Class & Subject" sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." />
         <form onSubmit={assign} className="flex flex-wrap gap-3 p-5">
           <Select value={teacherId} onChange={(e) => setTeacherId(e.target.value)}><option value="">Teacher…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.email})</option>)}</Select>
@@ -49,7 +84,6 @@ export default function Teachers() {
           <Btn type="submit">Assign</Btn>
         </form>
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
-        <p className="px-5 pb-4 text-sm text-gray-500">Teacher accounts themselves are created by an admin (Supabase Auth → profiles → user_roles = teacher). See README.md “First admin”.</p>
       </Card>
       <Card><CardHeader title={`Assignments (${assignments.length})`} />
         {loading ? <Loading /> : assignments.length === 0 ? <Empty text="No teacher assignments yet." /> : (
