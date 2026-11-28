@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { School } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { useSchoolName } from '../lib/useSchoolName'
 import { Card, Btn, Input } from '../components/ui'
 
 export default function Login() {
   const { signIn } = useAuth()
+  const schoolName = useSchoolName()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -24,7 +26,7 @@ export default function Login() {
       <Card className="w-full max-w-md p-8">
         <div className="text-center mb-6">
           <School className="h-10 w-10 text-emerald-600 mx-auto" />
-          <h1 className="mt-2 text-xl font-bold text-navy-700">Mosan High School</h1>
+          <h1 className="mt-2 text-xl font-bold text-navy-700">{schoolName}</h1>
           <p className="text-sm text-gray-500">Result Management System — Staff Sign In</p>
         </div>
         <form onSubmit={submit} className="space-y-4">
