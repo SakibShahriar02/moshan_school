@@ -120,7 +120,7 @@ export default function ReportCard() {
           showPractical={showPractical}
         />
       ) : (
-        <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-8 text-gray-800">
+        <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-5 text-gray-800 sm:p-8">
           <div className="text-center border-b-2 border-navy-700 pb-4">
             <h1 className="text-2xl font-bold text-navy-700">{schoolName}</h1>
             <p className="text-sm text-gray-500">মোসান উচ্চ বিদ্যালয়</p>
@@ -140,12 +140,12 @@ export default function ReportCard() {
               <tr key={s.subject_id} className="border-b"><td className="py-2 px-3">{s.subjects.name}</td><td className="py-2 px-3">{s.obtained ?? '—'}</td><td className="py-2 px-3">{s.grade ?? '—'}</td></tr>
             )) : <tr><td colSpan={3} className="py-4 text-center text-gray-500">Subject-wise marks are recorded in result_subjects when results are published.</td></tr>}</tbody>
           </table>
-          <div className="mt-6 grid grid-cols-3 gap-4 text-center text-sm">
-            <div className="rounded bg-gray-50 p-3"><p className="text-gray-500">Total Marks</p><p className="text-xl font-bold">{chosen.total_marks}</p></div>
-            <div className="rounded bg-gray-50 p-3"><p className="text-gray-500">GPA</p><p className="text-xl font-bold">{chosen.gpa.toFixed(2)} ({chosen.grade})</p></div>
-            <div className="rounded bg-gray-50 p-3"><p className="text-gray-500">Merit Position</p><p className="text-xl font-bold">{chosen.merit_position ?? '—'}</p></div>
+          <div className="mt-6 grid grid-cols-3 gap-2 text-center text-sm sm:gap-4">
+            <div className="rounded bg-gray-50 p-2 sm:p-3"><p className="text-xs text-gray-500 sm:text-sm">Total Marks</p><p className="text-lg font-bold sm:text-xl">{chosen.total_marks}</p></div>
+            <div className="rounded bg-gray-50 p-2 sm:p-3"><p className="text-xs text-gray-500 sm:text-sm">GPA</p><p className="text-lg font-bold sm:text-xl">{chosen.gpa.toFixed(2)} ({chosen.grade})</p></div>
+            <div className="rounded bg-gray-50 p-2 sm:p-3"><p className="text-xs text-gray-500 sm:text-sm">Merit Position</p><p className="text-lg font-bold sm:text-xl">{chosen.merit_position ?? '—'}</p></div>
           </div>
-          <div className="mt-16 flex justify-between text-sm">
+          <div className="mt-10 flex flex-col items-center gap-8 text-sm sm:mt-16 sm:flex-row sm:justify-between sm:gap-4">
             <div className="text-center"><p className="border-t border-gray-400 pt-1 px-6">Class Teacher</p></div>
             <div className="text-center"><p className="border-t border-gray-400 pt-1 px-6">Head Teacher</p></div>
             <div className="text-center"><p className="border-t border-gray-400 pt-1 px-6">Guardian</p></div>
