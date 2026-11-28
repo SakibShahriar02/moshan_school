@@ -158,9 +158,9 @@ export default function Students() {
       {tab === 'students' && (
         <Card>
           <CardHeader title={`Students (${filtered.length})`} action={
-            <div className="flex gap-2">
-              <Input placeholder="Search name or ID…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="w-56" />
-              <Btn onClick={openAddStudent}>+ Add Student</Btn>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input placeholder="Search name or ID…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1) }} className="w-full sm:w-56" />
+              <Btn onClick={openAddStudent} className="w-full justify-center sm:w-auto">+ Add Student</Btn>
             </div>
           } />
           {loading ? <Loading /> : pageRows.length === 0 ? <Empty text="No students yet. Add one or import via Excel." /> : (
@@ -193,7 +193,7 @@ export default function Students() {
 
       {tab === 'enrolment' && (
         <Card>
-          <CardHeader title={`Enrolments (${enrolments.length})`} sub="Put a student into a class, section and group for an academic year. A student can only be enrolled once per year — enrol them again next year." action={<Btn onClick={openEnrol}>+ Enrol Student</Btn>} />
+          <CardHeader title={`Enrolments (${enrolments.length})`} sub="Put a student into a class, section and group for an academic year. A student can only be enrolled once per year — enrol them again next year." action={<Btn onClick={openEnrol} className="w-full justify-center sm:w-auto">+ Enrol Student</Btn>} />
           {loading ? <Loading /> : enrolments.length === 0 ? <Empty text="No enrolments yet — enrol a student." /> : (
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Student</th><th className="px-5 py-3">Year</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Group</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
