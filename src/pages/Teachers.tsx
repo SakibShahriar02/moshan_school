@@ -156,7 +156,7 @@ export default function Teachers() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Teacher Management</h1>
       <Card>
-        <CardHeader title={`Teachers (${teachers.length})`} sub="Teachers sign in with their email and temporary password. Assign them to classes and subjects below." action={<Btn onClick={openAddTeacher}>+ Add Teacher</Btn>} />
+        <CardHeader title={`Teachers (${teachers.length})`} sub="Teachers sign in with their email and temporary password. Assign them to classes and subjects below." action={<Btn onClick={openAddTeacher} className="w-full justify-center sm:w-auto">+ Add Teacher</Btn>} />
         {loading ? <Loading /> : teachers.length === 0 ? <Empty text="No teachers yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Name</th><th className="px-5 py-3">Email</th><th className="px-5 py-3">Phone</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
@@ -175,7 +175,7 @@ export default function Teachers() {
         {notice && <p className="px-5 pb-4 text-sm text-emerald-700">{notice}</p>}
       </Card>
       <Card>
-        <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign}>+ Assign Teacher</Btn>} />
+        <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign} className="w-full justify-center sm:w-auto">+ Assign Teacher</Btn>} />
         {loading ? <Loading /> : assignments.length === 0 ? <Empty text="No teacher assignments yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Teacher</th><th className="px-5 py-3">Year</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Subject</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
