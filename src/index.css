@@ -13,5 +13,8 @@ body { @apply bg-gray-100 text-gray-800 antialiased; }
 @media print {
   body { background: white; }
   .no-print { display: none !important; }
-  .print-area { box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 0 !important; }
+  /* Never split the card across two pages — with the tightened spacing it
+     fits on one A4 page, and this keeps a slightly taller card (e.g. more
+     subjects) together instead of tearing it mid-table. */
+  .print-area { box-shadow: none !important; margin: 0 !important; width: auto !important; min-height: 0 !important; break-inside: avoid; page-break-inside: avoid; }
 }
