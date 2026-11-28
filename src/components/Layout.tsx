@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Users, GraduationCap, CalendarDays, Layers, BookOpen, ClipboardList, PenLine, BarChart3, FileText, Printer, FileSpreadsheet, UserCog, ScrollText, Settings, LogOut, School } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
+import { supabase } from '../lib/supabase'
 import { cn } from '../lib/utils'
 
 const NAV = [
@@ -25,13 +27,21 @@ const NAV = [
 export default function Layout() {
   const { user, role, signOut } = useAuth()
   const navigate = useNavigate()
+  // The school name shown here comes from School Settings (school_settings),
+  // so whatever name the admin saves there is what the navbar shows.
+  const [schoolName, setSchoolName] = useState('Mosan High School')
+  useEffect(() => {
+    supabase.from('school_settings').select('school_name').limit(1).single().then(({ data }) => {
+      if (data?.school_name) setSchoolName(data.school_name)
+    })
+  }, [])
   const items = NAV.filter((n) => !role || n.roles.includes(role))
   return (
     <div className="flex min-h-screen">
       <aside className="no-print fixed inset-y-0 left-0 w-64 bg-navy-700 text-white flex flex-col max-lg:hidden">
         <div className="flex items-center gap-3 px-5 py-5 border-b border-white/10">
           <School className="h-8 w-8 text-emerald-400" />
-          <div><p className="font-bold leading-tight">Mosan High School</p><p className="text-xs text-white/60">Result Management System</p></div>
+          <div><p className="font-bold leading-tight">{schoolName}</p><p className="text-xs text-white/60">Result Management System</p></div>
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
           {items.map(({ to, label, icon: Icon }) => (
@@ -48,7 +58,7 @@ export default function Layout() {
       </aside>
       <div className="flex-1 lg:ml-64">
         <header className="no-print sticky top-0 z-10 bg-white border-b border-gray-200 px-5 py-3 flex items-center justify-between lg:hidden">
-          <span className="font-bold text-navy-700">Mosan High School</span>
+          <span className="font-bold text-navy-700">{schoolName}</span>
           <button onClick={async () => { await signOut(); navigate('/login') }} className="text-sm text-gray-600">Sign out</button>
         </header>
         <main className="p-4 sm:p-6 max-w-7xl mx-auto"><Outlet /></main>
