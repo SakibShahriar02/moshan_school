@@ -12,9 +12,9 @@ const COMPONENTS = ['cq', 'mcq', 'practical', 'written'] as const
 export default function MarksEntry() {
   const [years, setYears] = useState<{ id: string; name: string }[]>([])
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
-  const [classes, setClasses] = useState<{ id: string; name: string }[]>([])
+  const [classes, setClasses] = useState<{ id: string; name: string; level?: number }[]>([])
   const [sections, setSections] = useState<{ id: string; name: string; class_id: string }[]>([])
-  const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([])
+  const [subjects, setSubjects] = useState<{ id: string; name: string; class_level?: number }[]>([])
   const [yearId, setYearId] = useState('')
   const [examId, setExamId] = useState('')
   const [classId, setClassId] = useState('')
@@ -33,9 +33,9 @@ export default function MarksEntry() {
       const [y, e, c, s, sub] = await Promise.all([
         supabase.from('academic_years').select('id,name').order('name'),
         supabase.from('exams').select('id,name,academic_year_id'),
-        supabase.from('classes').select('id,name').order('level'),
+        supabase.from('classes').select('id,name,level').order('level'),
         supabase.from('sections').select('id,name,class_id'),
-        supabase.from('subjects').select('id,name'),
+        supabase.from('subjects').select('id,name,class_level'),
       ])
       setYears((y.data ?? []) as never); setExams((e.data ?? []) as never)
       setClasses((c.data ?? []) as never); setSections((s.data ?? []) as never)
@@ -46,6 +46,20 @@ export default function MarksEntry() {
 
   const examSubject = useMemo(() => examSubjects.find((es) => es.exam_id === examId && es.subject_id === subjectId), [examSubjects, examId, subjectId])
   const maxima = examSubject?.components ?? { cq: 0, mcq: 0, practical: 0, written: 0 }
+  // Subjects for the chosen class only: subjects are stored with the
+  // starting class level of their band (6 for Classes 6–8, 9 for 9–10), so
+  // the band is the greatest subject level at or below the class level.
+  // With no class chosen yet, all subjects show as before.
+  const classSubjects = useMemo(() => {
+    if (!classId) return subjects
+    const level = classes.find((c) => c.id === classId)?.level
+    if (level === undefined) return subjects
+    const bands = [...new Set(subjects.map((s) => s.class_level ?? 0))].filter((l) => l > 0 && l <= level)
+    if (!bands.length) return subjects
+    const band = Math.max(...bands)
+    return subjects.filter((s) => (s.class_level ?? 0) === band)
+  }, [classId, classes, subjects])
+
   // Only components with a maximum above 0 get a column. If none has a
   // maximum (a misconfigured exam subject), fall back to all four so the
   // misconfiguration stays visible instead of an empty grid.
@@ -167,9 +181,9 @@ export default function MarksEntry() {
         <div className="flex flex-wrap gap-3 p-5">
           <Select value={yearId} onChange={(e) => setYearId(e.target.value)}><option value="">Year…</option>{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</Select>
           <Select value={examId} onChange={(e) => setExamId(e.target.value)}><option value="">Exam…</option>{exams.filter((x) => !yearId || x.academic_year_id === yearId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
-          <Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId('') }}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
+          <Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId(''); setSubjectId('') }}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           <Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}><option value="">Section…</option>{sections.filter((s) => !classId || s.class_id === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}><option value="">Subject…</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+          <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}><option value="">Subject…</option>{classSubjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
           <Btn onClick={loadStudents} disabled={loading}>{loading ? 'Loading…' : 'Load Students'}</Btn>
         </div>
         {examSubject && <p className="px-5 pb-4 text-sm text-gray-500">Component maxima — {visibleComponents.map((c) => `${c.toUpperCase()} ${maxima[c]}`).join(' · ')} · Full marks {examSubject.subjects.full_marks}. Marks above a maximum are rejected on the frontend and by the database trigger.</p>}
