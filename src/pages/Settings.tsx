@@ -9,20 +9,22 @@ export default function Settings() {
   const [address, setAddress] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [eiin, setEiin] = useState('')
+  const [establishedYear, setEstablishedYear] = useState('')
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.from('school_settings').select('*').limit(1).single().then(({ data }) => {
-      if (data) { setId(data.id); setName(data.school_name); setNameBn(data.school_name_bn ?? ''); setAddress(data.address ?? ''); setPhone(data.phone ?? ''); setEmail(data.email ?? '') }
+      if (data) { setId(data.id); setName(data.school_name); setNameBn(data.school_name_bn ?? ''); setAddress(data.address ?? ''); setPhone(data.phone ?? ''); setEmail(data.email ?? ''); setEiin(data.eiin ?? ''); setEstablishedYear(data.established_year ?? '') }
       setLoading(false)
     })
   }, [])
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null); setMessage(null)
-    const payload = { school_name: name, school_name_bn: nameBn, address, phone, email }
+    const payload = { school_name: name, school_name_bn: nameBn, address, phone, email, eiin, established_year: establishedYear }
     const { error: err } = id
       ? await supabase.from('school_settings').update(payload).eq('id', id)
       : await supabase.from('school_settings').insert(payload)
@@ -41,6 +43,8 @@ export default function Settings() {
           <div><label className="text-sm font-medium">Address</label><Input value={address} onChange={(e) => setAddress(e.target.value)} /></div>
           <div><label className="text-sm font-medium">Phone</label><Input value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
           <div><label className="text-sm font-medium">Email</label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+          <div><label className="text-sm font-medium">EIIN</label><Input value={eiin} onChange={(e) => setEiin(e.target.value)} /></div>
+          <div><label className="text-sm font-medium">Established year</label><Input value={establishedYear} onChange={(e) => setEstablishedYear(e.target.value)} /></div>
           <div className="sm:col-span-2"><Btn type="submit">Save Settings</Btn></div>
         </form>
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
