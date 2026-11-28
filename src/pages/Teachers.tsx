@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading } from '../components/ui'
 import Drawer from '../components/Drawer'
 
-interface Profile { id: string; full_name: string; email: string }
+interface Profile { id: string; full_name: string; email: string; phone?: string | null }
 interface Assignment { id: string; teacher_id: string; class_id: string; subject_id: string; classes?: { name: string }; subjects?: { name: string } }
 
 export default function Teachers() {
@@ -23,7 +23,11 @@ export default function Teachers() {
   const [newPassword, setNewPassword] = useState('')
   const [adding, setAdding] = useState(false)
   const [addedMsg, setAddedMsg] = useState<string | null>(null)
-  const [drawer, setDrawer] = useState<'teacher' | 'assign' | null>(null)
+  const [drawer, setDrawer] = useState<'teacher' | 'assign' | 'edit' | null>(null)
+  const [editing, setEditing] = useState<Profile | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPhone, setEditPhone] = useState('')
+  const [saving, setSaving] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -45,6 +49,36 @@ export default function Teachers() {
 
   function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
   function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setError(null); setDrawer('assign') }
+  function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditPhone(t.phone ?? ''); setError(null); setDrawer('edit') }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault(); setError(null)
+    if (!editing) return
+    if (!editName.trim()) { setError('Full name is required.'); return }
+    setSaving(true)
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke('manage-teacher', {
+        body: { action: 'update', user_id: editing.id, full_name: editName.trim(), phone: editPhone.trim() || null },
+      })
+      if (fnErr) throw new Error(fnErr.message)
+      if (data && data.ok === false) throw new Error(data.error || 'Failed to update teacher.')
+      setDrawer(null); setEditing(null); await load()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to update teacher.') }
+    finally { setSaving(false) }
+  }
+
+  async function deleteTeacher(t: Profile) {
+    if (!confirm(`Delete teacher ${t.full_name} (${t.email})? Their sign-in account, profile and class assignments will be removed. Marks they already entered stay recorded.`)) return
+    setError(null)
+    try {
+      const { data, error: fnErr } = await supabase.functions.invoke('manage-teacher', {
+        body: { action: 'delete', user_id: t.id },
+      })
+      if (fnErr) throw new Error(fnErr.message)
+      if (data && data.ok === false) throw new Error(data.error || 'Failed to delete teacher.')
+      await load()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Failed to delete teacher.') }
+  }
 
   async function addTeacher(e: React.FormEvent) {
     e.preventDefault(); setError(null); setAddedMsg(null)
@@ -77,13 +111,19 @@ export default function Teachers() {
         <CardHeader title={`Teachers (${teachers.length})`} sub="Teachers sign in with their email and temporary password. Assign them to classes and subjects below." action={<Btn onClick={openAddTeacher}>+ Add Teacher</Btn>} />
         {loading ? <Loading /> : teachers.length === 0 ? <Empty text="No teachers yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Name</th><th className="px-5 py-3">Email</th></tr></thead>
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Name</th><th className="px-5 py-3">Email</th><th className="px-5 py-3">Phone</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
             <tbody>{teachers.map((t) => (
               <tr key={t.id} className="border-b hover:bg-gray-50">
                 <td className="px-5 py-3">{t.full_name}</td>
                 <td className="px-5 py-3">{t.email}</td>
+                <td className="px-5 py-3">{t.phone ?? '—'}</td>
+                <td className="px-5 py-3 text-right space-x-2">
+                  <button className="text-emerald-700 hover:underline" onClick={() => openEditTeacher(t)}>Edit</button>
+                  <button className="text-red-600 hover:underline" onClick={() => deleteTeacher(t)}>Delete</button>
+                </td>
               </tr>))}</tbody>
           </table></div>)}
+        {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>
       <Card>
         <CardHeader title={`Assignments (${assignments.length})`} sub="Teachers can only see and enter marks for their assigned classes and subjects (enforced by RLS)." action={<Btn onClick={openAssign}>+ Assign Teacher</Btn>} />
@@ -114,6 +154,22 @@ export default function Teachers() {
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2 pt-2">
             <Btn type="submit" disabled={adding} className="flex-1 justify-center">{adding ? 'Adding…' : 'Add Teacher'}</Btn>
+            <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
+          </div>
+        </form>
+      </Drawer>
+
+      <Drawer title="Edit Teacher" sub={editing ? `Sign-in email ${editing.email} cannot be changed here — delete and re-add the teacher to change it.` : ''} open={drawer === 'edit'} onClose={() => setDrawer(null)}>
+        <form onSubmit={saveEdit} className="space-y-4">
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
+            <Input value={editName} onChange={(e) => setEditName(e.target.value)} /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Email (sign-in, cannot change)</label>
+            <Input value={editing?.email ?? ''} disabled className="bg-gray-50 text-gray-500" /></div>
+          <div><label className="mb-1 block text-sm font-medium text-gray-700">Phone</label>
+            <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} /></div>
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2 pt-2">
+            <Btn type="submit" disabled={saving} className="flex-1 justify-center">{saving ? 'Saving…' : 'Update'}</Btn>
             <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
           </div>
         </form>
