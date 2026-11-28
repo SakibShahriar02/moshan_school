@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { fetchTable, insertRow, deleteRow } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, BtnGhost, Input, Select, Empty, Loading } from '../components/ui'
@@ -9,8 +9,8 @@ interface Assignment { id: string; teacher_id: string; class_id: string; section
 
 export default function Teachers() {
   const [teachers, setTeachers] = useState<Profile[]>([])
-  const [classes, setClasses] = useState<{ id: string; name: string }[]>([])
-  const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([])
+  const [classes, setClasses] = useState<{ id: string; name: string; level?: number }[]>([])
+  const [subjects, setSubjects] = useState<{ id: string; name: string; class_level?: number }[]>([])
   const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
   const [sections, setSections] = useState<{ id: string; name: string; class_id: string }[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
@@ -18,9 +18,22 @@ export default function Teachers() {
   const [error, setError] = useState<string | null>(null)
   const [teacherId, setTeacherId] = useState('')
   const [classId, setClassId] = useState('')
-  const [subjectId, setSubjectId] = useState('')
   const [assignYearId, setAssignYearId] = useState('')
   const [assignSectionId, setAssignSectionId] = useState('')
+  const [assignSubjectIds, setAssignSubjectIds] = useState<string[]>([])
+  const [assigning, setAssigning] = useState(false)
+  // Subjects that belong to the chosen class: subjects are stored with the
+  // starting class level of their band (6 for Classes 6–8, 9 for 9–10), so
+  // the band is the greatest subject level at or below the class level.
+  const assignableSubjects = useMemo(() => {
+    if (!classId) return []
+    const level = classes.find((c) => c.id === classId)?.level
+    if (level === undefined) return subjects
+    const bands = [...new Set(subjects.map((s) => s.class_level ?? 0))].filter((l) => l > 0 && l <= level)
+    if (!bands.length) return subjects
+    const band = Math.max(...bands)
+    return subjects.filter((s) => (s.class_level ?? 0) === band)
+  }, [classId, classes, subjects])
   const [newName, setNewName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newPhone, setNewPhone] = useState('')
@@ -41,8 +54,8 @@ export default function Teachers() {
     try {
       const [p, c, s, a, r, y, sec] = await Promise.all([
         fetchTable<Profile>('profiles'),
-        fetchTable<{ id: string; name: string }>('classes'),
-        fetchTable<{ id: string; name: string }>('subjects'),
+        fetchTable<{ id: string; name: string; level?: number }>('classes'),
+        fetchTable<{ id: string; name: string; class_level?: number }>('subjects'),
         fetchTable<Assignment>('teacher_assignments'),
         fetchTable<{ user_id: string; role: string }>('user_roles'),
         fetchTable<{ id: string; name: string; is_current?: boolean }>('academic_years'),
@@ -58,7 +71,7 @@ export default function Teachers() {
   useEffect(() => { load() }, [])
 
   function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
-  function openAssign() { setTeacherId(''); setClassId(''); setSubjectId(''); setAssignSectionId(''); setAssignYearId(years.length ? (years.find((v) => v.is_current) ?? years[0]).id : ''); setError(null); setDrawer('assign') }
+  function openAssign() { setTeacherId(''); setClassId(''); setAssignSubjectIds([]); setAssignSectionId(''); setAssignYearId(years.length ? (years.find((v) => v.is_current) ?? years[0]).id : ''); setError(null); setNotice(null); setDrawer('assign') }
   function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditEmail(t.email); setEditPhone(t.phone ?? ''); setEditPassword(''); setError(null); setNotice(null); setDrawer('edit') }
 
   async function saveEdit(e: React.FormEvent) {
@@ -113,16 +126,30 @@ export default function Teachers() {
 
   async function assign(e: React.FormEvent) {
     e.preventDefault()
-    if (!teacherId || !classId || !subjectId || !assignYearId) { setError('Choose academic year, teacher, class and subject.'); return }
+    if (!teacherId || !classId || !assignYearId || !assignSubjectIds.length) { setError('Choose academic year, teacher, class and at least one subject.'); return }
+    setAssigning(true); setError(null)
     try {
       // academic_year_id is NOT NULL in the database — without it the insert
       // fails and the teacher ends up with no assignment, so their marks
       // are then refused by RLS ("teacher write own marks" checks for a
       // matching assignment). section_id null means "all sections".
-      await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, section_id: assignSectionId || null, subject_id: subjectId, academic_year_id: assignYearId })
+      // Skip subjects this teacher already has for this year/class/section
+      // (the database unique key treats NULL sections as distinct, so it
+      // would otherwise allow the same assignment twice).
+      const already = new Set(assignments
+        .filter((a) => a.teacher_id === teacherId && a.academic_year_id === assignYearId && a.class_id === classId && (a.section_id ?? null) === (assignSectionId || null))
+        .map((a) => a.subject_id))
+      const toAdd = assignSubjectIds.filter((id) => !already.has(id))
+      const skipped = assignSubjectIds.length - toAdd.length
+      for (const sid of toAdd) {
+        await insertRow('teacher_assignments', { teacher_id: teacherId, class_id: classId, section_id: assignSectionId || null, subject_id: sid, academic_year_id: assignYearId })
+      }
+      const teacherName = teachers.find((t) => t.id === teacherId)?.full_name ?? 'Teacher'
+      setNotice(`Assigned ${toAdd.length} subject${toAdd.length === 1 ? '' : 's'} to ${teacherName}${skipped ? ` (${skipped} already assigned, skipped)` : ''}.`)
       setError(null); setDrawer(null); await load()
     }
     catch (err) { setError(err instanceof Error ? err.message : 'Assignment failed.') }
+    finally { setAssigning(false) }
   }
 
   return (
@@ -201,7 +228,7 @@ export default function Teachers() {
         </form>
       </Drawer>
 
-      <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects." open={drawer === 'assign'} onClose={() => setDrawer(null)}>
+      <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects. Tick several subjects to assign them all at once." open={drawer === 'assign'} onClose={() => setDrawer(null)}>
         <form onSubmit={assign} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Academic year</label>
             <Select value={assignYearId} onChange={(e) => setAssignYearId(e.target.value)} className="w-full">
@@ -212,20 +239,40 @@ export default function Teachers() {
               <option value="">Teacher…</option>{teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.email})</option>)}
             </Select></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
-            <Select value={classId} onChange={(e) => { setClassId(e.target.value); setAssignSectionId('') }} className="w-full">
+            <Select value={classId} onChange={(e) => { setClassId(e.target.value); setAssignSectionId(''); setAssignSubjectIds([]) }} className="w-full">
               <option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select></div>
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Section (optional — blank means all sections)</label>
             <Select value={assignSectionId} onChange={(e) => setAssignSectionId(e.target.value)} className="w-full">
               <option value="">All sections</option>{sections.filter((s) => !classId || s.class_id === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </Select></div>
-          <div><label className="mb-1 block text-sm font-medium text-gray-700">Subject</label>
-            <Select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="w-full">
-              <option value="">Subject…</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </Select></div>
+          <div>
+            <div className="mb-1 flex items-baseline justify-between">
+              <label className="block text-sm font-medium text-gray-700">Subjects for {classId ? classes.find((c) => c.id === classId)?.name ?? 'this class' : 'the class'} — tick one or more</label>
+              {assignableSubjects.length > 0 && (
+                <span className="space-x-2 text-xs">
+                  <button type="button" className="text-emerald-700 hover:underline" onClick={() => setAssignSubjectIds(assignableSubjects.map((s) => s.id))}>Select all</button>
+                  <button type="button" className="text-gray-500 hover:underline" onClick={() => setAssignSubjectIds([])}>Clear</button>
+                </span>)}
+            </div>
+            {!classId ? (
+              <p className="text-sm text-gray-500">Choose a class first — its subjects will appear here.</p>
+            ) : assignableSubjects.length === 0 ? (
+              <p className="text-sm text-gray-500">No subjects configured for this class yet — add them on the Subjects page first.</p>
+            ) : (
+              <div className="max-h-48 overflow-y-auto rounded border border-gray-300">
+                {assignableSubjects.map((s) => (
+                  <label key={s.id} className="flex cursor-pointer items-center gap-2 border-b border-gray-100 px-3 py-2 text-sm last:border-b-0 hover:bg-gray-50">
+                    <input type="checkbox" checked={assignSubjectIds.includes(s.id)} onChange={(e) => setAssignSubjectIds((ids) => e.target.checked ? [...ids, s.id] : ids.filter((x) => x !== s.id))} />
+                    <span>{s.name}</span>
+                  </label>))}
+              </div>
+            )}
+            {assignSubjectIds.length > 0 && <p className="mt-1 text-xs text-gray-500">{assignSubjectIds.length} subject{assignSubjectIds.length === 1 ? '' : 's'} selected</p>}
+          </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2 pt-2">
-            <Btn type="submit" className="flex-1 justify-center">Assign</Btn>
+            <Btn type="submit" disabled={assigning} className="flex-1 justify-center">{assigning ? 'Assigning…' : `Assign${assignSubjectIds.length ? ` (${assignSubjectIds.length})` : ''}`}</Btn>
             <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
           </div>
         </form>
