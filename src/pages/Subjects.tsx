@@ -2,8 +2,9 @@ import SimpleCrud from './SimpleCrud'
 export default function Subjects() {
   return (
     <div>
-      <SimpleCrud title="Subject Management" sub="Verify subject lists with the school before publishing real results. ICT is 50 marks; all other subjects are 100 marks unless set otherwise." table="subjects" orderBy="code" fields={[
+      <SimpleCrud title="Subject Management" sub="Verify subject lists with the school before publishing real results. ICT is 50 marks; all other subjects are 100 marks unless set otherwise. The Bengali name prints on the Bengali report card." table="subjects" orderBy="code" fields={[
         { key: 'name', label: 'Subject name' },
+        { key: 'name_bn', label: 'Name in Bengali (e.g. বাংলা)' },
         { key: 'code', label: 'Code (e.g. BAN)' },
         { key: 'full_marks', label: 'Full marks', type: 'number' },
         { key: 'class_level', label: 'Class level (6–10, blank = all)', type: 'number' },
