@@ -95,6 +95,13 @@ export default function MarksEntry() {
     return null
   }
   const pendingCount = rows.filter((r) => r.status !== 'submitted' && r.status !== 'approved').length
+  // Breakdown of the loaded rows by status, so "N pending" is never a mystery:
+  // pending = missing (no marks entered) + draft (saved, not submitted).
+  const statusCounts = useMemo(() => {
+    const counts = { missing: 0, draft: 0, submitted: 0, approved: 0 }
+    rows.forEach((r) => { if (r.status in counts) counts[r.status as keyof typeof counts] += 1 })
+    return counts
+  }, [rows])
 
   async function saveAll(status: 'draft' | 'submitted') {
     if (!examSubject) return
@@ -172,6 +179,14 @@ export default function MarksEntry() {
       {rows.length > 0 && (
         <Card>
           <CardHeader title={`${examSubject?.subjects.name ?? 'Subject'} — ${rows.length} students`} action={<Badge tone={pendingCount ? 'amber' : 'green'}>{pendingCount} pending</Badge>} />
+          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3 text-xs text-gray-600">
+            <span className="font-medium text-gray-700">Status:</span>
+            <Badge tone="gray">Missing {statusCounts.missing}</Badge>
+            <Badge tone="amber">Draft {statusCounts.draft}</Badge>
+            <Badge tone="blue">Submitted {statusCounts.submitted}</Badge>
+            <Badge tone="green">Approved {statusCounts.approved}</Badge>
+            <span className="text-gray-500">Pending = missing + draft. Submitted marks are approved when results are calculated &amp; published on the Result Processing page.</span>
+          </div>
           <div className="overflow-x-auto">
             <table ref={gridRef} className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500">
