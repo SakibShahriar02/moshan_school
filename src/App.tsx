@@ -10,6 +10,7 @@ import ClassesSections from './pages/ClassesSections'
 import Groups from './pages/Groups'
 import Subjects from './pages/Subjects'
 import Exams from './pages/Exams'
+import ExamSubjects from './pages/ExamSubjects'
 import MarksEntry from './pages/MarksEntry'
 import Results from './pages/Results'
 import Tabulation from './pages/Tabulation'
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="groups" element={<RequireAuth roles={['admin']}><Groups /></RequireAuth>} />
         <Route path="subjects" element={<RequireAuth roles={['admin', 'head_teacher']}><Subjects /></RequireAuth>} />
         <Route path="exams" element={<RequireAuth roles={['admin', 'head_teacher']}><Exams /></RequireAuth>} />
+        <Route path="exam-subjects" element={<RequireAuth roles={['admin', 'head_teacher']}><ExamSubjects /></RequireAuth>} />
         <Route path="marks" element={<MarksEntry />} />
         <Route path="results" element={<RequireAuth roles={['admin', 'head_teacher']}><Results /></RequireAuth>} />
         <Route path="tabulation" element={<Tabulation />} />
