@@ -55,19 +55,21 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   const bnFont = { fontFamily: "'Nirmala UI', 'Noto Sans Bengali', 'Bangla MN', 'Hind Siliguri', sans-serif" }
   const cell = 'border border-gray-800 px-2 py-1 text-center'
   return (
-    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-8" style={bnFont}>
-      {/* Header: logo + school name */}
-      <div className="flex items-start gap-4">
-        <img src={logo} alt="School logo" className="h-20 w-20 object-contain" />
-        <div className="flex-1 text-center">
-          <h1 className="text-3xl font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
-          <p className="mt-1 text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
+    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-5 py-6 sm:px-10 sm:py-8" style={bnFont}>
+      {/* Header: logo + school name — shrinks on phones, full size from sm up
+          (print is A4-wide, so the sm: sizes apply there too). */}
+      <div className="flex items-start gap-3 sm:gap-4">
+        <img src={logo} alt="School logo" className="h-14 w-14 shrink-0 object-contain sm:h-20 sm:w-20" />
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="text-2xl font-bold sm:text-3xl">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <p className="mt-1 text-base sm:text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
         </div>
-        <div className="w-20" />
+        <div className="hidden w-20 sm:block" />
       </div>
 
-      {/* Established / mobile / EIIN + grading scale */}
-      <div className="mt-4 flex items-start justify-between gap-4 text-base">
+      {/* Established / mobile / EIIN + grading scale — wraps on phones so the
+          grading table drops below instead of pushing the card off the edge. */}
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4 text-base">
         <div className="pt-1">
           <p>স্থাপিতঃ {toBn(settings.established_year || '১৯৭২')} ইং</p>
           <p>মোবাইল নম্বরঃ {toBn(settings.phone || '')}</p>
@@ -166,12 +168,12 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <p className="mt-8 text-base">ফলাফল প্রকাশের তারিখঃ</p>
 
       {/* Signatures */}
-      <div className="mt-20 flex justify-between text-base">
+      <div className="mt-12 flex justify-between gap-4 text-base sm:mt-20">
         <div className="text-center">
-          <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
+          <p className="border-t border-black px-4 pt-1 sm:px-8">শ্রেণি শিক্ষকের স্বাক্ষর</p>
         </div>
         <div className="text-center">
-          <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
+          <p className="border-t border-black px-4 pt-1 sm:px-8">প্রধান শিক্ষকের স্বাক্ষর</p>
         </div>
       </div>
       <p className="mt-6 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p>
