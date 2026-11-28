@@ -1,0 +1,168 @@
+import { toBn, toBnNum, bnClassName, bnSection, bnExamName } from '../lib/bn'
+
+export interface BengaliSubjectRow {
+  subject_id: string
+  name: string
+  name_bn?: string | null
+  /** রচনা (written + CQ) */
+  written: number | null
+  /** নৈর্ব্যক্তিক (MCQ) */
+  mcq: number | null
+  /** ব্যবহারিক (practical) */
+  practical: number | null
+  total: number | null
+  grade: string | null
+  point: number | null
+}
+
+export interface BengaliSettings {
+  school_name_bn?: string | null
+  address?: string | null
+  phone?: string | null
+  eiin?: string | null
+  established_year?: string | null
+}
+
+/**
+ * Bengali A4 report card matching the school's own result sheet
+ * (Moshan_Result_Sheet.docx): logo + Bengali header, EIIN / established /
+ * mobile, grading scale table, exam title, student line, CQ/MCQ/practical
+ * marks table, totals, merit position, publish date and two signatures.
+ * All numbers render in Bengali digits.
+ */
+export default function BengaliReportCard({ student, examName, examYear, subjects, totalMarks, gpa, grade, meritPosition, gradingScale, settings }: {
+  student: { full_name: string; student_code: string; className: string; sectionName: string; roll: number }
+  examName: string
+  examYear?: string
+  subjects: BengaliSubjectRow[]
+  totalMarks: number
+  gpa: number
+  grade: string
+  meritPosition: number | null
+  gradingScale: { grade: string; min_percent: number; max_percent: number; point: number }[]
+  settings: BengaliSettings
+}) {
+  const logo = `${import.meta.env.BASE_URL}images/school-logo.png`
+  const bnFont = { fontFamily: "'Hind Siliguri', 'Noto Sans Bengali', sans-serif" }
+  const cell = 'border border-gray-800 px-2 py-1 text-center'
+  return (
+    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg p-8" style={bnFont}>
+      {/* Header: logo + school name */}
+      <div className="flex items-start gap-4">
+        <img src={logo} alt="School logo" className="h-20 w-20 object-contain" />
+        <div className="flex-1 text-center">
+          <h1 className="text-3xl font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <p className="mt-1 text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
+        </div>
+        <div className="w-20" />
+      </div>
+
+      {/* Established / mobile / EIIN + grading scale */}
+      <div className="mt-4 flex items-start justify-between gap-4 text-base">
+        <div className="pt-1">
+          <p>স্থাপিতঃ {toBn(settings.established_year || '১৯৭২')} ইং</p>
+          <p>মোবাইল নম্বরঃ {toBn(settings.phone || '')}</p>
+        </div>
+        <p className="pt-1 text-lg">EIIN: {toBn(settings.eiin || '')}</p>
+        <table className="border-collapse text-sm">
+          <thead>
+            <tr><th className={cell}>গ্রেড</th><th className={cell}>ব্যাপ্তি</th><th className={cell}>পয়েন্ট</th></tr>
+          </thead>
+          <tbody>
+            {gradingScale.length ? gradingScale.map((g) => (
+              <tr key={g.grade}>
+                <td className={cell}>{g.grade}</td>
+                <td className={cell}>{toBn(g.min_percent)}-{toBn(g.max_percent)}</td>
+                <td className={cell}>{toBnNum(g.point, 1)}</td>
+              </tr>
+            )) : (
+              <>
+                <tr><td className={cell}>A+</td><td className={cell}>৮০-১০০</td><td className={cell}>৫</td></tr>
+                <tr><td className={cell}>A</td><td className={cell}>৭০-৭৯</td><td className={cell}>৪</td></tr>
+                <tr><td className={cell}>A-</td><td className={cell}>৬০-৬৯</td><td className={cell}>৩.৫</td></tr>
+                <tr><td className={cell}>B</td><td className={cell}>৫০-৫৯</td><td className={cell}>৩</td></tr>
+                <tr><td className={cell}>C</td><td className={cell}>৪০-৪৯</td><td className={cell}>২</td></tr>
+                <tr><td className={cell}>D</td><td className={cell}>৩৩-৩৯</td><td className={cell}>১</td></tr>
+                <tr><td className={cell}>F</td><td className={cell}>০-৩২</td><td className={cell}>০</td></tr>
+              </>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Exam title */}
+      <h2 className="mt-4 text-center text-xl font-bold">{bnExamName(examName, examYear)}</h2>
+
+      {/* Student line */}
+      <div className="mt-4 flex flex-wrap justify-between gap-2 text-base font-medium">
+        <span>শিক্ষার্থীর নামঃ {student.full_name}</span>
+        <span>শ্রেণিঃ {bnClassName(student.className)}</span>
+        <span>শাখাঃ {bnSection(student.sectionName)}</span>
+        <span>রোলঃ {toBn(String(student.roll).padStart(2, '0'))}</span>
+      </div>
+
+      {/* Marks table */}
+      <table className="mt-4 w-full border-collapse text-base">
+        <thead>
+          <tr className="border-b-2 border-gray-800">
+            <th className="py-2 text-left">ক্রমিক</th>
+            <th className="py-2 text-left">বিষয়ের নাম</th>
+            <th className="py-2 text-center">রচনা</th>
+            <th className="py-2 text-center">নৈর্ব্যক্তিক</th>
+            <th className="py-2 text-center">ব্যবহারিক</th>
+            <th className="py-2 text-center">মোট</th>
+            <th className="py-2 text-center">গ্রেড</th>
+            <th className="py-2 text-center">পয়েন্ট</th>
+            <th className="py-2 text-center">জি পি এ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {subjects.map((s, i) => (
+            <tr key={s.subject_id} className="border-b border-gray-300">
+              <td className="py-1.5">{toBn(i + 1)}</td>
+              <td className="py-1.5">{s.name_bn || s.name}</td>
+              <td className="py-1.5 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
+              <td className="py-1.5 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>
+              <td className="py-1.5 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>
+              <td className="py-1.5 text-center font-medium">{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
+              <td className="py-1.5 text-center">{s.grade ?? '—'}</td>
+              <td className="py-1.5 text-center">{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
+              {i === 0 && (
+                <td className="py-1.5 text-center align-middle text-lg font-bold" rowSpan={subjects.length}>
+                  {toBnNum(gpa, 2)}
+                </td>
+              )}
+            </tr>
+          ))}
+          <tr className="font-bold">
+            <td className="py-2" />
+            <td className="py-2" />
+            <td className="py-2 text-right" colSpan={3}>মোট</td>
+            <td className="py-2 text-center">{toBnNum(totalMarks, 0)}</td>
+            <td className="py-2" />
+            <td className="py-2" />
+            <td className="py-2" />
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Totals + merit + publish date */}
+      <div className="mt-10 flex justify-between text-base">
+        <span>সর্বমোট নম্বরঃ {toBnNum(totalMarks, 0)}</span>
+        <span>মেধাক্রমঃ {meritPosition !== null ? toBn(meritPosition) : ''}</span>
+      </div>
+      <p className="mt-8 text-base">ফলাফল প্রকাশের তারিখঃ</p>
+
+      {/* Signatures */}
+      <div className="mt-20 flex justify-between text-base">
+        <div className="text-center">
+          <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
+        </div>
+        <div className="text-center">
+          <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
+        </div>
+      </div>
+      <p className="mt-6 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p>
+    </div>
+  )
+}
