@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { useAuth } from '../contexts/AuthContext'
 import { Card, CardHeader, Btn, BtnGhost, Select, Empty, Loading, Badge } from '../components/ui'
 import { validateMark } from '../lib/validation'
 
@@ -10,6 +11,10 @@ interface MarkRow { enrollmentId: string; roll: number; name: string; code: stri
 const COMPONENTS = ['cq', 'mcq', 'practical', 'written'] as const
 
 export default function MarksEntry() {
+  const { role } = useAuth()
+  // Only admins and head teachers approve marks; teachers submit them.
+  // (Enforced in the database too, by migration 0004.)
+  const canApprove = role === 'admin' || role === 'head_teacher'
   const [years, setYears] = useState<{ id: string; name: string }[]>([])
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string; level?: number }[]>([])
@@ -143,6 +148,19 @@ export default function MarksEntry() {
     finally { setSaving(false) }
   }
 
+  /** Approve (or send back) one submitted mark. Admins and head teachers only. */
+  async function setMarkStatus(r: MarkRow, next: 'approved' | 'submitted') {
+    if (!r.markId) return
+    setSaving(true); setError(null); setMessage(null)
+    try {
+      const { error: upErr } = await supabase.from('marks').update({ status: next }).eq('id', r.markId)
+      if (upErr) throw upErr
+      setMessage(next === 'approved' ? `Approved marks for ${r.name}.` : `Sent ${r.name}'s marks back to submitted.`)
+      await loadStudents()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Update failed') }
+    finally { setSaving(false) }
+  }
+
   /** Bulk paste from Excel: tab/newline separated numbers, one student per row, CQ/MCQ/Practical/Written columns. */
   function onPaste(e: React.ClipboardEvent, rowIdx: number) {
     const text = e.clipboardData.getData('text')
@@ -199,14 +217,14 @@ export default function MarksEntry() {
             <Badge tone="amber">Draft {statusCounts.draft}</Badge>
             <Badge tone="blue">Submitted {statusCounts.submitted}</Badge>
             <Badge tone="green">Approved {statusCounts.approved}</Badge>
-            <span className="text-gray-500">Pending = missing + draft. Submitted marks are approved when results are calculated &amp; published on the Result Processing page.</span>
+            <span className="text-gray-500">Pending = missing + draft. {canApprove ? 'Approve a submitted mark with the button in its row.' : 'An admin or head teacher approves submitted marks here.'}</span>
           </div>
           <div className="overflow-x-auto">
             <table ref={gridRef} className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500">
                 <th className="px-4 py-3">Roll</th><th className="px-4 py-3">Student</th>
                 {visibleComponents.map((c) => <th key={c} className="px-2 py-3">{c.toUpperCase()} (max {maxima[c]})</th>)}
-                <th className="px-4 py-3">Total</th><th className="px-4 py-3">Absent</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Error</th>
+                <th className="px-4 py-3">Total</th><th className="px-4 py-3">Absent</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Error</th>{canApprove && <th className="px-4 py-3 text-right">Actions</th>}
               </tr></thead>
               <tbody>{rows.map((r, i) => {
                 const total = r.absent ? 'AB' : visibleComponents.reduce((a, c) => a + (r[c] === '' ? 0 : Number(r[c]) || 0), 0)
@@ -227,6 +245,13 @@ export default function MarksEntry() {
                     <td className="px-4 py-2 text-center"><input type="checkbox" checked={r.absent} onChange={(e) => setCell(i, 'absent', e.target.checked)} /></td>
                     <td className="px-4 py-2"><Badge tone={r.status === 'submitted' ? 'blue' : r.status === 'approved' ? 'green' : r.status === 'missing' ? 'gray' : 'amber'}>{r.status}</Badge></td>
                     <td className="px-4 py-2 text-xs text-red-600">{err ?? ''}</td>
+                    {canApprove && (
+                      <td className="px-4 py-2 text-right">
+                        {r.markId && r.status === 'submitted' && (
+                          <button className="text-emerald-700 hover:underline" disabled={saving} onClick={() => setMarkStatus(r, 'approved')}>Approve</button>)}
+                        {r.markId && r.status === 'approved' && (
+                          <button className="text-amber-700 hover:underline" disabled={saving} onClick={() => setMarkStatus(r, 'submitted')}>Unapprove</button>)}
+                      </td>)}
                   </tr>)
               })}</tbody>
             </table>
