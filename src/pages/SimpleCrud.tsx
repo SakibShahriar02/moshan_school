@@ -3,7 +3,7 @@ import { fetchTable, insertRow, updateRow, deleteRow } from '../lib/api'
 import { Card, CardHeader, Btn, BtnGhost, Input, Empty, Loading, Select } from '../components/ui'
 import Drawer from '../components/Drawer'
 
-interface Field { key: string; label: string; type?: 'text' | 'number' | 'select'; options?: string[] }
+interface Field { key: string; label: string; type?: 'text' | 'number' | 'select'; options?: string[]; default?: string | number; required?: boolean }
 interface Row { id: string; [k: string]: unknown }
 
 /** Small reusable CRUD page for config tables (academic years, groups, subjects, exams). Add / Edit open in a slide-over drawer. */
@@ -27,7 +27,9 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   }
   useEffect(() => { load() }, [table])
 
-  function openAdd() { setEditing(null); setForm({}); setError(null); setDrawerOpen(true) }
+  // Pre-fill field defaults (e.g. Full marks 100) so the Add form never
+  // submits a blank for a column the database requires.
+  function openAdd() { setEditing(null); setForm(Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)]))); setError(null); setDrawerOpen(true) }
   function openEdit(r: Row) {
     setEditing(r)
     setForm(Object.fromEntries(fields.map((f) => [f.key, String(r[f.key] ?? '')])))
@@ -37,7 +39,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null)
     const payload: Record<string, unknown> = {}
-    fields.forEach((f) => { payload[f.key] = f.type === 'number' ? (form[f.key] === '' || form[f.key] == null ? null : Number(form[f.key])) : form[f.key] ?? '' })
+    fields.forEach((f) => { payload[f.key] = f.type === 'number' ? (form[f.key] === '' || form[f.key] == null ? (f.default ?? null) : Number(form[f.key])) : form[f.key] ?? '' })
     try {
       if (editing) await updateRow(table, editing.id, payload)
       else await insertRow(table, payload)
@@ -74,7 +76,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
                   <option value="">{f.label}…</option>{f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
                 </Select>
               ) : (
-                <Input type={f.type ?? 'text'} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+                <Input type={f.type ?? 'text'} required={f.required} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
               )}
             </div>
           ))}
