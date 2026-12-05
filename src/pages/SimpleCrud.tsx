@@ -36,6 +36,19 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
     setError(null); setDrawerOpen(true)
   }
 
+  // Turn the database's technical error into plain language: the drawer
+  // used to show the raw Postgres message (or just "Save failed"), which
+  // never said what to fix.
+  function friendlyError(err: unknown): string {
+    const code = (err as { code?: string })?.code
+    const message = err instanceof Error ? err.message : 'Save failed'
+    if (code === '23505') return 'A record with this value already exists — the code must be unique. Use a different code.'
+    if (code === '23514') return 'One of the values is outside its allowed range (class level must be 6–10, full marks above 0).'
+    if (code === '23502') return 'A required field is empty. Fill in every required field and try again.'
+    if (message.includes('row-level security')) return 'Your account does not have permission to save here. Sign in as an admin.'
+    return message
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(null)
     const payload: Record<string, unknown> = {}
@@ -44,7 +57,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
       if (editing) await updateRow(table, editing.id, payload)
       else await insertRow(table, payload)
       setForm({}); setEditing(null); setDrawerOpen(false); await load()
-    } catch (err) { setError(err instanceof Error ? err.message : 'Save failed') }
+    } catch (err) { setError(friendlyError(err)) }
   }
 
   return (
