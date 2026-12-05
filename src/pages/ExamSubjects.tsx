@@ -12,7 +12,7 @@ const PASS_KEY: Record<Component, 'passWritten' | 'passCq' | 'passMcq' | 'passPr
 /** The school's convention: a component's pass mark is 33% of its maximum, rounded (70 -> 23, 30 -> 10, 10 -> 3, 100 -> 33). */
 const autoPass = (max: number) => Math.round((max * 33) / 100)
 
-const DEFAULT_ROW = (s: Subject): RowState => ({ included: false, rowId: null, written: s.full_marks, cq: 0, mcq: 0, practical: 0, passMark: 33, passWritten: autoPass(s.full_marks), passCq: 0, passMcq: 0, passPractical: 0 })
+const DEFAULT_ROW = (s: Subject): RowState => ({ included: false, rowId: null, written: s.full_marks, cq: 0, mcq: 0, practical: 0, passMark: autoPass(s.full_marks), passWritten: autoPass(s.full_marks), passCq: 0, passMcq: 0, passPractical: 0 })
 
 /** Configure which subjects belong to each exam, their component maxima (CQ / MCQ / Practical / Written), each component's own pass mark, and the pass mark for the subject's combined total. Marks Entry refuses a subject that has no row here. */
 export default function ExamSubjects() {
@@ -67,13 +67,18 @@ export default function ExamSubjects() {
 
   /** Changing a component's maximum re-derives its pass mark (33% of the
       maximum) — unless the pass mark was set by hand to something else, in
-      which case the hand-set value is kept. */
+      which case the hand-set value is kept. The Total pass follows the sum
+      of the maxima the same way (33% of the total), unless it was set by
+      hand. */
   function setMax(id: string, c: Component, value: number) {
     setRows((rs) => {
       const r = rs[id]
       const pk = PASS_KEY[c]
       const nextPass = (r[pk] === autoPass(r[c]) || r[pk] === 0) ? autoPass(value) : r[pk]
-      return { ...rs, [id]: { ...r, [c]: value, [pk]: nextPass } }
+      const oldSum = r.written + r.cq + r.mcq + r.practical
+      const newSum = oldSum - r[c] + value
+      const nextTotal = (r.passMark === autoPass(oldSum) || r.passMark === 0) ? autoPass(newSum) : r.passMark
+      return { ...rs, [id]: { ...r, [c]: value, [pk]: nextPass, passMark: nextTotal } }
     })
   }
 
@@ -117,7 +122,7 @@ export default function ExamSubjects() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Exam Subjects</h1>
       <Card>
-        <CardHeader title="Configure subjects for an exam" sub="Marks Entry only accepts a subject that is configured here. Component maxima must add up to the subject's full marks — the workbook uses combined totals, so the whole mark goes in Written unless the school splits it into CQ / MCQ / Practical. Under each component the first number is its maximum and the second (amber) is that component's own pass mark — e.g. Written 70 → pass 23, MCQ 30 → pass 10, Practical 10 → pass 3. Changing a maximum fills in 33% of it as the pass mark until you type a different one. The Total pass column is the pass mark for the subject's combined total." />
+        <CardHeader title="Configure subjects for an exam" sub="Marks Entry only accepts a subject that is configured here. Component maxima must add up to the subject's full marks — the workbook uses combined totals, so the whole mark goes in Written unless the school splits it into CQ / MCQ / Practical. Under each component the first number is its maximum and the second (amber) is that component's own pass mark — e.g. Written 70 → pass 23, MCQ 30 → pass 10, Practical 10 → pass 3. Changing a maximum fills in 33% of it as the pass mark until you type a different one. The Total pass column is the pass mark for the subject's combined total — it fills in as 33% of the full marks (33 for a 100-mark subject, 17 for a 50-mark one) and stays changeable, just like each component's pass mark." />
         <div className="flex flex-wrap gap-3 p-5">
           <Select value={examId} onChange={(e) => setExamId(e.target.value)}>
             <option value="">Exam…</option>
