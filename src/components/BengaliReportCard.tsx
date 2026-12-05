@@ -132,35 +132,35 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <div className="overflow-x-auto print:overflow-visible">
       <table className="mt-3 w-full border-collapse text-base">
         <thead>
-          <tr className="border-b-2 border-gray-800">
-            <th className="py-1.5 text-left">ক্রমিক</th>
-            <th className="py-1.5 text-left">বিষয়ের নাম</th>
-            <th className="py-1.5 text-center">রচনা</th>
-            {showMcq && <th className="py-1.5 text-center">নৈর্ব্যক্তিক</th>}
-            {showPractical && <th className="py-1.5 text-center">ব্যবহারিক</th>}
-            <th className="py-1.5 text-center">মোট</th>
-            <th className="py-1.5 text-center">গ্রেড</th>
-            <th className="py-1.5 text-center">পয়েন্ট</th>
-            <th className="py-1.5 text-center">জি পি এ</th>
+          <tr>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-left">ক্রমিক</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-left">বিষয়ের নাম</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">রচনা</th>
+            {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">নৈর্ব্যক্তিক</th>}
+            {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">ব্যবহারিক</th>}
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">মোট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">গ্রেড</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">পয়েন্ট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">জি পি এ</th>
           </tr>
         </thead>
         <tbody>
           {flatRows.map((s, i) => (
-            <tr key={s.key} className="border-b border-gray-300">
-              <td className="py-1">{toBn(i + 1)}</td>
-              <td className="py-1">{s.nameBn || s.name}</td>
-              <td className="py-1 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
-              {showMcq && <td className="py-1 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
-              {showPractical && <td className="py-1 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
+            <tr key={s.key}>
+              <td className="border border-gray-800 px-2 py-1">{toBn(i + 1)}</td>
+              <td className="border border-gray-800 px-2 py-1">{s.nameBn || s.name}</td>
+              <td className="border border-gray-800 px-2 py-1 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
+              {showMcq && <td className="border border-gray-800 px-2 py-1 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
+              {showPractical && <td className="border border-gray-800 px-2 py-1 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
               {s.showTotal && (
                 <>
-                  <td className="py-1 text-center font-medium" rowSpan={s.totalSpan}>{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
-                  <td className="py-1 text-center" rowSpan={s.totalSpan}>{s.grade ?? '—'}</td>
-                  <td className="py-1 text-center" rowSpan={s.totalSpan}>{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
+                  <td className="border border-gray-800 px-2 py-1 text-center font-medium" rowSpan={s.totalSpan}>{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
+                  <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.totalSpan}>{s.grade ?? '—'}</td>
+                  <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.totalSpan}>{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
                 </>
               )}
               {i === 0 && (
-                <td className="py-1 text-center align-middle text-lg font-bold" rowSpan={flatRows.length}>
+                <td className="border border-gray-800 px-2 py-1 text-center align-middle text-lg font-bold" rowSpan={flatRows.length}>
                   {toBnNum(gpa, 2)}
                 </td>
               )}
@@ -169,8 +169,8 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           <tr className="font-bold">
             <td className="py-1" />
             <td className="py-1" />
-            <td className="py-1 text-right" colSpan={1 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
-            <td className="py-1 text-center">{toBnNum(totalMarks, 0)}</td>
+            <td className="border border-gray-800 px-2 py-1 text-right" colSpan={1 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
+            <td className="border border-gray-800 px-2 py-1 text-center">{toBnNum(totalMarks, 0)}</td>
             <td className="py-1" />
             <td className="py-1" />
             <td className="py-1" />
