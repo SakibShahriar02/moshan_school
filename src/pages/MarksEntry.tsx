@@ -24,9 +24,8 @@ function visibleFor(components: Record<string, number>): Component[] {
 export default function MarksEntry() {
   const { user, role } = useAuth()
   // Submitting a mark approves it automatically — there is no separate
-  // approval step (migration 0009). Admins and head teachers can still
-  // send an approved mark back with the Unapprove link under its cell.
-  const canApprove = role === 'admin' || role === 'head_teacher'
+  // approval step (migration 0009), so the grid shows no per-cell
+  // Approve/Unapprove at all.
   const [years, setYears] = useState<{ id: string; name: string }[]>([])
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string; level?: number }[]>([])
@@ -209,23 +208,6 @@ export default function MarksEntry() {
     finally { setSaving(false) }
   }
 
-  /** Send an approved mark back so its teacher can correct it.
-      Admins and head teachers only. (Submitting approves automatically,
-      so there is no Approve action any more — only this send-back.) */
-  async function sendBack(rowIdx: number, examSubjectId: string) {
-    const markId = rows[rowIdx]?.cells[examSubjectId]?.markId
-    if (!markId) return
-    setSaving(true); setError(null); setMessage(null)
-    try {
-      const { error: upErr } = await supabase.from('marks').update({ status: 'submitted' }).eq('id', markId)
-      if (upErr) throw upErr
-      const row = rows[rowIdx]; const col = columns.find((c) => c.examSubjectId === examSubjectId)
-      setMessage(`Sent ${row?.name ?? ''} — ${col?.name ?? ''} back so it can be corrected.`)
-      await loadStudents()
-    } catch (err) { setError(err instanceof Error ? err.message : 'Update failed') }
-    finally { setSaving(false) }
-  }
-
   /** Bulk paste from Excel: one column per subject, one row per student.
       A pasted "AB" marks that subject absent. */
   function onPaste(e: React.ClipboardEvent, rowIdx: number) {
@@ -268,8 +250,6 @@ export default function MarksEntry() {
     if (e.key === 'ArrowLeft') { inputs[idx - 1]?.focus() }
   }
 
-  const statusTone = (s: string) => s === 'submitted' ? 'text-blue-700' : s === 'approved' ? 'text-emerald-700' : s === 'draft' ? 'text-amber-700' : 'text-gray-400'
-
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Marks Entry</h1>
@@ -295,7 +275,7 @@ export default function MarksEntry() {
             <Badge tone="amber">Draft {statusCounts.draft}</Badge>
             <Badge tone="blue">Submitted {statusCounts.submitted}</Badge>
             <Badge tone="green">Approved {statusCounts.approved}</Badge>
-            <span className="text-gray-500">Pending = missing + draft, counted per student × subject. Submitting approves the marks automatically — no separate approval step.{canApprove ? ' Send an approved mark back with the Unapprove link under its cell if it needs correcting.' : ''}</span>
+            <span className="text-gray-500">Pending = missing + draft, counted per student × subject. Submitting approves the marks automatically.</span>
           </div>
           <div className="overflow-x-auto">
             <table ref={gridRef} className="w-full text-sm">
@@ -336,11 +316,8 @@ export default function MarksEntry() {
                           {err
                             ? <span className="text-red-600">{err}</span>
                             : <>
-                                <span className={statusTone(cell.status)}>{cell.status === 'missing' ? '—' : cell.status}</span>
                                 {total !== 'AB' && total > 0 && <span className="font-medium text-gray-700">{total}</span>}
                                 <label className="inline-flex cursor-pointer items-center gap-0.5 text-gray-500"><input type="checkbox" checked={cell.absent} onChange={(e) => setCell(i, c.examSubjectId, 'absent', e.target.checked)} /> AB</label>
-                                {canApprove && cell.markId && cell.status === 'approved' && (
-                                  <button className="text-amber-700 hover:underline" disabled={saving} onClick={() => sendBack(i, c.examSubjectId)}>Unapprove</button>)}
                               </>}
                         </div>
                       </td>
