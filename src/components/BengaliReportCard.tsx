@@ -192,7 +192,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
         </div>
       </div>
-      <p className="mt-4 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p>
+      /*<p className="mt-4 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p>*/
     </div>
   )
 }
