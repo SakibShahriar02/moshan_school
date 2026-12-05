@@ -180,7 +180,7 @@ export default function ReportCard() {
             <p><strong>Roll:</strong> {chosen.enrollments.roll_number}</p>
             <p><strong>Result:</strong> {chosen.passed ? 'Pass' : 'Fail'}</p>
           </div>
-          <table className="mt-6 w-full border-collapse text-sm">
+          <table className="mt-6 w-full border-collapse text-sm leading-[1.2]">
             <thead><tr className="bg-gray-50 text-left">
               <th className="border border-gray-800 border-b-2 px-3 py-2">Subject</th>
               <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Written</th>
