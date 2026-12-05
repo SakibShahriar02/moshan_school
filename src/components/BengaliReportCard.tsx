@@ -13,6 +13,10 @@ export interface BengaliSubjectRow {
   total: number | null
   grade: string | null
   point: number | null
+  /** Papers of a combined subject (e.g. Bangla 1st/2nd). When present, the
+      total/grade/point belong to the whole group and span the paper rows,
+      exactly like the school's own sheet. */
+  papers?: { subject_id: string; name: string; name_bn?: string | null; written: number | null; mcq: number | null; practical: number | null }[]
 }
 
 export interface BengaliSettings {
@@ -54,6 +58,17 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   // fallback for systems with no Bengali system font.
   const bnFont = { fontFamily: "'Nirmala UI', 'Noto Sans Bengali', 'Bangla MN', 'Hind Siliguri', sans-serif" }
   const cell = 'border border-gray-800 px-2 py-0.5 text-center'
+  // Flatten grouped subjects into paper rows (the serial counts each paper,
+  // like the sheet), keeping the combined total/grade/point on the first
+  // paper row with a rowspan over the group's papers.
+  const flatRows: { key: string; name: string; nameBn?: string | null; written: number | null; mcq: number | null; practical: number | null; total: number | null; grade: string | null; point: number | null; totalSpan: number; showTotal: boolean }[] = []
+  subjects.forEach((s) => {
+    if (s.papers && s.papers.length) {
+      s.papers.forEach((p, j) => flatRows.push({ key: p.subject_id, name: p.name, nameBn: p.name_bn, written: p.written, mcq: p.mcq, practical: p.practical, total: s.total, grade: s.grade, point: s.point, totalSpan: s.papers!.length, showTotal: j === 0 }))
+    } else {
+      flatRows.push({ key: s.subject_id, name: s.name, nameBn: s.name_bn, written: s.written, mcq: s.mcq, practical: s.practical, total: s.total, grade: s.grade, point: s.point, totalSpan: 1, showTotal: true })
+    }
+  })
   return (
     <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-5 py-6 sm:px-10 sm:py-6" style={bnFont}>
       {/* Header: logo + school name — shrinks on phones, full size from sm up
@@ -130,18 +145,22 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           </tr>
         </thead>
         <tbody>
-          {subjects.map((s, i) => (
-            <tr key={s.subject_id} className="border-b border-gray-300">
+          {flatRows.map((s, i) => (
+            <tr key={s.key} className="border-b border-gray-300">
               <td className="py-1">{toBn(i + 1)}</td>
-              <td className="py-1">{s.name_bn || s.name}</td>
+              <td className="py-1">{s.nameBn || s.name}</td>
               <td className="py-1 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
               {showMcq && <td className="py-1 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
               {showPractical && <td className="py-1 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
-              <td className="py-1 text-center font-medium">{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
-              <td className="py-1 text-center">{s.grade ?? '—'}</td>
-              <td className="py-1 text-center">{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
+              {s.showTotal && (
+                <>
+                  <td className="py-1 text-center font-medium" rowSpan={s.totalSpan}>{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
+                  <td className="py-1 text-center" rowSpan={s.totalSpan}>{s.grade ?? '—'}</td>
+                  <td className="py-1 text-center" rowSpan={s.totalSpan}>{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
+                </>
+              )}
               {i === 0 && (
-                <td className="py-1 text-center align-middle text-lg font-bold" rowSpan={subjects.length}>
+                <td className="py-1 text-center align-middle text-lg font-bold" rowSpan={flatRows.length}>
                   {toBnNum(gpa, 2)}
                 </td>
               )}
