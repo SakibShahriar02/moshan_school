@@ -132,15 +132,15 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <table className="mt-3 w-full border-collapse text-sm">
         <thead>
           <tr>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-left">ক্রমিক</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-left">বিষয়ের নাম</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">রচনা</th>
-            {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">নৈর্ব্যক্তিক</th>}
-            {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">ব্যবহারিক</th>}
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">মোট</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">গ্রেড</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">পয়েন্ট</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-center">জি পি এ</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-left">ক্রমিক</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-left">বিষয়ের নাম</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">রচনা</th>
+            {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">নৈর্ব্যক্তিক</th>}
+            {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">ব্যবহারিক</th>}
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">মোট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">গ্রেড</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">পয়েন্ট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1.2 text-center">জি পি এ</th>
           </tr>
         </thead>
         <tbody>
