@@ -3,7 +3,7 @@ import { fetchTable, insertRow, updateRow, deleteRow } from '../lib/api'
 import { Card, CardHeader, Btn, BtnGhost, Input, Empty, Loading, Select } from '../components/ui'
 import Drawer from '../components/Drawer'
 
-interface Field { key: string; label: string; type?: 'text' | 'number' | 'select'; options?: string[]; default?: string | number; required?: boolean }
+interface Field { key: string; label: string; type?: 'text' | 'number' | 'select'; options?: (string | { value: string; label: string })[]; default?: string | number; required?: boolean }
 interface Row { id: string; [k: string]: unknown }
 
 /** Small reusable CRUD page for config tables (academic years, groups, subjects, exams). Add / Edit open in a slide-over drawer. */
@@ -16,6 +16,17 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   const [form, setForm] = useState<Record<string, string>>({})
   const [editing, setEditing] = useState<Row | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
+
+  // Show the label (e.g. the year name) instead of a raw id when a select
+  // field stores an id, such as academic_year_id on the Exams page.
+  function displayValue(f: Field, value: unknown): string {
+    if (value == null) return '—'
+    if (f.options) {
+      const match = f.options.find((o) => typeof o === 'object' && o.value === String(value))
+      if (match && typeof match === 'object') return match.label
+    }
+    return String(value)
+  }
 
   async function load() {
     setLoading(true)
@@ -42,8 +53,8 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   function friendlyError(err: unknown): string {
     const code = (err as { code?: string })?.code
     const message = err instanceof Error ? err.message : 'Save failed'
-    if (code === '23505') return 'A record with this value already exists — the code must be unique. Use a different code.'
-    if (code === '23514') return 'One of the values is outside its allowed range (class level must be 6–10, full marks above 0).'
+    if (code === '23505') return 'A record with these values already exists — they must be unique. Change the value and try again.'
+    if (code === '23514') return 'One of the values is outside its allowed range. Check the field limits and try again.'
     if (code === '23502') return 'A required field is empty. Fill in every required field and try again.'
     if (message.includes('row-level security')) return 'Your account does not have permission to save here. Sign in as an admin.'
     return message
@@ -70,7 +81,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
             <thead><tr className="border-b bg-gray-50 text-left text-gray-500">{fields.map((f) => <th key={f.key} className="px-5 py-3">{f.label}</th>)}<th className="px-5 py-3 text-right">Actions</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} className="border-b hover:bg-gray-50">
-                {fields.map((f) => <td key={f.key} className="px-5 py-3">{String(r[f.key] ?? '—')}</td>)}
+                {fields.map((f) => <td key={f.key} className="px-5 py-3">{displayValue(f, r[f.key])}</td>)}
                 <td className="px-5 py-3 text-right space-x-2">
                   <button className="text-emerald-700 hover:underline" onClick={() => openEdit(r)}>Edit</button>
                   <button className="text-red-600 hover:underline" onClick={async () => { if (confirm('Delete this record?')) { await deleteRow(table, r.id); await load() } }}>Delete</button>
@@ -85,8 +96,8 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
             <div key={f.key}>
               <label className="mb-1 block text-sm font-medium text-gray-700">{f.label}</label>
               {f.type === 'select' ? (
-                <Select value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className="w-full">
-                  <option value="">{f.label}…</option>{f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+                <Select value={form[f.key] ?? ''} required={f.required} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className="w-full">
+                  <option value="">{f.label}…</option>{f.options?.map((o) => { const v = typeof o === 'string' ? o : o.value; const l = typeof o === 'string' ? o : o.label; return <option key={v} value={v}>{l}</option> })}
                 </Select>
               ) : (
                 <Input type={f.type ?? 'text'} required={f.required} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
