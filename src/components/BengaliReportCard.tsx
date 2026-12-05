@@ -76,7 +76,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <div className="flex items-start gap-3 sm:gap-4">
         <img src={logo} alt="School logo" className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16" />
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-2xl font-bold sm:text-3xl">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">{settings.school_name_bn || 'মশানs মাধ্যমিক বিদ্যালয়'}</h1>
           <p className="mt-1 text-base sm:text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
         </div>
         <div className="hidden w-16 sm:block" />
