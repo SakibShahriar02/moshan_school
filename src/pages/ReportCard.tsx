@@ -47,9 +47,10 @@ export default function ReportCard() {
       .then(({ data }) => setSubjects((data ?? []) as never))
   }, [selected])
 
-  // Component marks (CQ/MCQ/practical/written) for the Bengali card.
+  // Component marks (CQ/MCQ/practical/written) for the report cards —
+  // the Bengali card and the English card both show paper rows now.
   useEffect(() => {
-    if (!selected || !examId || format !== 'bengali') return
+    if (!selected || !examId) return
     const chosenResult = results.find((r) => r.id === selected)
     if (!chosenResult) return
     ;(async () => {
@@ -123,6 +124,17 @@ export default function ReportCard() {
     }
   })
 
+  // English card rows: same paper-wise + combined structure as the Bengali
+  // card (one row per paper, combined total/grade/point spanning the group).
+  const englishFlat: { key: string; name: string; written: number | null; mcq: number | null; practical: number | null; total: number | null; grade: string | null; point: number | null; span: number; showTotal: boolean }[] = []
+  bengaliRows.forEach((s) => {
+    if (s.papers && s.papers.length) {
+      s.papers.forEach((p, j) => englishFlat.push({ key: p.subject_id, name: p.name, written: p.written, mcq: p.mcq, practical: p.practical, total: s.total, grade: s.grade, point: s.point, span: s.papers!.length, showTotal: j === 0 }))
+    } else {
+      englishFlat.push({ key: s.subject_id, name: s.name, written: s.written, mcq: s.mcq, practical: s.practical, total: s.total, grade: s.grade, point: s.point, span: 1, showTotal: true })
+    }
+  })
+
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700 no-print">Individual Report Cards</h1>
@@ -168,11 +180,31 @@ export default function ReportCard() {
             <p><strong>Roll:</strong> {chosen.enrollments.roll_number}</p>
             <p><strong>Result:</strong> {chosen.passed ? 'Pass' : 'Fail'}</p>
           </div>
-          <table className="mt-6 w-full text-sm">
-            <thead><tr className="border-b bg-gray-50 text-left"><th className="py-2 px-3">Subject</th><th className="py-2 px-3">Marks</th><th className="py-2 px-3">Grade</th></tr></thead>
-            <tbody>{subjects.length ? subjects.map((s) => (
-              <tr key={s.subject_id} className="border-b"><td className="py-2 px-3">{s.subjects.combined_name ?? s.subjects.name}</td><td className="py-2 px-3">{s.obtained ?? '—'}</td><td className="py-2 px-3">{s.grade ?? '—'}</td></tr>
-            )) : <tr><td colSpan={3} className="py-4 text-center text-gray-500">Subject-wise marks are recorded in result_subjects when results are published.</td></tr>}</tbody>
+          <table className="mt-6 w-full border-collapse text-sm">
+            <thead><tr className="bg-gray-50 text-left">
+              <th className="border border-gray-800 border-b-2 px-3 py-2">Subject</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Written</th>
+              {showMcq && <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">MCQ</th>}
+              {showPractical && <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Practical</th>}
+              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Total</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Grade</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Point</th>
+            </tr></thead>
+            <tbody>{englishFlat.length ? englishFlat.map((s) => (
+              <tr key={s.key}>
+                <td className="border border-gray-800 px-3 py-2">{s.name}</td>
+                <td className="border border-gray-800 px-3 py-2 text-center">{s.written !== null ? s.written : ''}</td>
+                {showMcq && <td className="border border-gray-800 px-3 py-2 text-center">{s.mcq !== null ? s.mcq : ''}</td>}
+                {showPractical && <td className="border border-gray-800 px-3 py-2 text-center">{s.practical !== null ? s.practical : ''}</td>}
+                {s.showTotal && (
+                  <>
+                    <td className="border border-gray-800 px-3 py-2 text-center font-medium" rowSpan={s.span}>{s.total ?? '—'}</td>
+                    <td className="border border-gray-800 px-3 py-2 text-center" rowSpan={s.span}>{s.grade ?? '—'}</td>
+                    <td className="border border-gray-800 px-3 py-2 text-center" rowSpan={s.span}>{s.point !== null ? s.point : '—'}</td>
+                  </>
+                )}
+              </tr>
+            )) : <tr><td colSpan={5 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)} className="py-4 text-center text-gray-500">Subject-wise marks are recorded in result_subjects when results are published.</td></tr>}</tbody>
           </table>
           <div className="mt-6 grid grid-cols-3 gap-2 text-center text-sm sm:gap-4">
             <div className="rounded bg-gray-50 p-2 sm:p-3"><p className="text-xs text-gray-500 sm:text-sm">Total Marks</p><p className="text-lg font-bold sm:text-xl">{chosen.total_marks}</p></div>
