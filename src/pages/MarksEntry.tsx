@@ -23,8 +23,9 @@ function visibleFor(components: Record<string, number>): Component[] {
 
 export default function MarksEntry() {
   const { user, role } = useAuth()
-  // Only admins and head teachers approve marks; teachers submit them.
-  // (Enforced in the database too, by migration 0004.)
+  // Submitting a mark approves it automatically — there is no separate
+  // approval step (migration 0009). Admins and head teachers can still
+  // send an approved mark back with the Unapprove link under its cell.
   const canApprove = role === 'admin' || role === 'head_teacher'
   const [years, setYears] = useState<{ id: string; name: string }[]>([])
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
@@ -164,14 +165,16 @@ export default function MarksEntry() {
     return counts
   }, [rows, columns])
 
-  async function saveAll(status: 'draft' | 'submitted') {
+  // Submitting approves the marks straight away — there is no separate
+  // approval step (migration 0009 lets teachers move a draft to approved).
+  async function saveAll(status: 'draft' | 'approved') {
     const bad: string[] = []
     rows.forEach((r) => columns.forEach((c) => {
       const err = cellError(r.cells[c.examSubjectId], c)
       if (err) bad.push(`${r.name} — ${c.name}: ${err}`)
     }))
     if (bad.length) { setError(`Fix validation errors first: ${bad[0]}`); return }
-    if (status === 'submitted') {
+    if (status === 'approved') {
       const missing: string[] = []
       rows.forEach((r) => columns.forEach((c) => {
         const cell = r.cells[c.examSubjectId]
@@ -194,7 +197,7 @@ export default function MarksEntry() {
       }))
       const { error: upErr } = await supabase.from('marks').upsert(payload, { onConflict: 'enrollment_id,exam_subject_id' })
       if (upErr) throw upErr
-      setMessage(status === 'submitted' ? `Submitted ${payload.length} mark(s) for approval.` : `Draft saved (${payload.length} marks).`)
+      setMessage(status === 'approved' ? `Submitted and approved ${payload.length} mark(s).` : `Draft saved (${payload.length} marks).`)
       await loadStudents()
     } catch (err) {
       // Supabase returns errors as plain objects, not Error instances, so
@@ -206,16 +209,18 @@ export default function MarksEntry() {
     finally { setSaving(false) }
   }
 
-  /** Approve (or send back) one submitted mark. Admins and head teachers only. */
-  async function setMarkStatus(rowIdx: number, examSubjectId: string, next: 'approved' | 'submitted') {
+  /** Send an approved mark back so its teacher can correct it.
+      Admins and head teachers only. (Submitting approves automatically,
+      so there is no Approve action any more — only this send-back.) */
+  async function sendBack(rowIdx: number, examSubjectId: string) {
     const markId = rows[rowIdx]?.cells[examSubjectId]?.markId
     if (!markId) return
     setSaving(true); setError(null); setMessage(null)
     try {
-      const { error: upErr } = await supabase.from('marks').update({ status: next }).eq('id', markId)
+      const { error: upErr } = await supabase.from('marks').update({ status: 'submitted' }).eq('id', markId)
       if (upErr) throw upErr
       const row = rows[rowIdx]; const col = columns.find((c) => c.examSubjectId === examSubjectId)
-      setMessage(next === 'approved' ? `Approved ${row?.name ?? ''} — ${col?.name ?? ''}.` : `Sent ${row?.name ?? ''} — ${col?.name ?? ''} back to submitted.`)
+      setMessage(`Sent ${row?.name ?? ''} — ${col?.name ?? ''} back so it can be corrected.`)
       await loadStudents()
     } catch (err) { setError(err instanceof Error ? err.message : 'Update failed') }
     finally { setSaving(false) }
@@ -290,7 +295,7 @@ export default function MarksEntry() {
             <Badge tone="amber">Draft {statusCounts.draft}</Badge>
             <Badge tone="blue">Submitted {statusCounts.submitted}</Badge>
             <Badge tone="green">Approved {statusCounts.approved}</Badge>
-            <span className="text-gray-500">Pending = missing + draft, counted per student × subject. {canApprove ? 'Approve a submitted mark with the link under its cell.' : 'An admin or head teacher approves submitted marks here.'}</span>
+            <span className="text-gray-500">Pending = missing + draft, counted per student × subject. Submitting approves the marks automatically — no separate approval step.{canApprove ? ' Send an approved mark back with the Unapprove link under its cell if it needs correcting.' : ''}</span>
           </div>
           <div className="overflow-x-auto">
             <table ref={gridRef} className="w-full text-sm">
@@ -334,10 +339,8 @@ export default function MarksEntry() {
                                 <span className={statusTone(cell.status)}>{cell.status === 'missing' ? '—' : cell.status}</span>
                                 {total !== 'AB' && total > 0 && <span className="font-medium text-gray-700">{total}</span>}
                                 <label className="inline-flex cursor-pointer items-center gap-0.5 text-gray-500"><input type="checkbox" checked={cell.absent} onChange={(e) => setCell(i, c.examSubjectId, 'absent', e.target.checked)} /> AB</label>
-                                {canApprove && cell.markId && cell.status === 'submitted' && (
-                                  <button className="text-emerald-700 hover:underline" disabled={saving} onClick={() => setMarkStatus(i, c.examSubjectId, 'approved')}>Approve</button>)}
                                 {canApprove && cell.markId && cell.status === 'approved' && (
-                                  <button className="text-amber-700 hover:underline" disabled={saving} onClick={() => setMarkStatus(i, c.examSubjectId, 'submitted')}>Unapprove</button>)}
+                                  <button className="text-amber-700 hover:underline" disabled={saving} onClick={() => sendBack(i, c.examSubjectId)}>Unapprove</button>)}
                               </>}
                         </div>
                       </td>
@@ -350,7 +353,7 @@ export default function MarksEntry() {
           </div>
           <div className="flex flex-wrap gap-3 p-5">
             <Btn onClick={() => saveAll('draft')} disabled={saving}>{saving ? 'Saving…' : 'Save Draft'}</Btn>
-            <Btn onClick={() => saveAll('submitted')} disabled={saving} className="bg-navy-700 hover:bg-navy-600">Submit for Approval</Btn>
+            <Btn onClick={() => saveAll('approved')} disabled={saving} className="bg-navy-700 hover:bg-navy-600">Submit</Btn>
             <BtnGhost onClick={loadStudents}>Reload</BtnGhost>
             <span className="text-xs text-gray-500 self-center">Tip: paste a block copied from Excel (one column per subject, one row per student) into any cell. Arrow keys / Enter move between cells. Type AB in a cell, or tick AB under it, to mark absent. Missing ≠ Absent (AB) ≠ 0.</span>
           </div>
