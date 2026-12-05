@@ -70,16 +70,15 @@ export default function BengaliReportCard({ student, examName, examYear, subject
     }
   })
   return (
-    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-5 py-6 sm:px-10 sm:py-6" style={bnFont}>
-      {/* Header: logo + school name — shrinks on phones, full size from sm up
-          (print is A4-wide, so the sm: sizes apply there too). */}
-      <div className="flex items-start gap-3 sm:gap-4">
-        <img src={logo} alt="School logo" className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16" />
+    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-6" style={bnFont}>
+      {/* Header: logo + school name — fixed sizes so display and print match. */}
+      <div className="flex items-start gap-4">
+        <img src={logo} alt="School logo" className="h-16 w-16 shrink-0 object-contain" />
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-2xl font-bold sm:text-3xl">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
-          <p className="mt-1 text-base sm:text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
+          <h1 className="text-3xl font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <p className="mt-1 text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
         </div>
-        <div className="hidden w-16 sm:block" />
+        <div className="w-16" />
       </div>
 
       {/* Established / mobile / EIIN + grading scale — wraps on phones so the
@@ -185,12 +184,12 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <p className="mt-5 text-base">ফলাফল প্রকাশের তারিখঃ</p>
 
       {/* Signatures */}
-      <div className="mt-8 flex justify-between gap-4 text-base sm:mt-12">
+      <div className="mt-12 flex justify-between gap-4 text-base">
         <div className="text-center">
-          <p className="border-t border-black px-4 pt-1 sm:px-8">শ্রেণি শিক্ষকের স্বাক্ষর</p>
+          <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
         </div>
         <div className="text-center">
-          <p className="border-t border-black px-4 pt-1 sm:px-8">প্রধান শিক্ষকের স্বাক্ষর</p>
+          <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
         </div>
       </div>
       <p className="mt-4 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p>
