@@ -169,7 +169,7 @@ export default function ReportCard() {
         <div className="print-area mx-auto max-w-[210mm] bg-white shadow rounded-lg p-5 text-gray-800 sm:p-8">
           <div className="text-center border-b-2 border-navy-700 pb-4">
             <h1 className="text-2xl font-bold text-navy-700">{schoolName}</h1>
-            <p className="text-sm text-gray-500">মোসান উচ্চ বিদ্যালয়</p>
+            {settings.school_name_bn && <p className="text-sm text-gray-500">{settings.school_name_bn}</p>}
             <p className="mt-1 text-sm font-semibold">Academic Transcript — {examName}</p>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
