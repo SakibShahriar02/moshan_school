@@ -75,20 +75,20 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       <div className="flex items-start gap-4">
         <img src={logo} alt="School logo" className="h-16 w-16 shrink-0 object-contain" />
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-3xl font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
-          <p className="mt-1 text-lg">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
+          <h1 className="text-[28px] font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <p className="mt-1 text-base">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
         </div>
         <div className="w-16" />
       </div>
 
       {/* Established / mobile / EIIN + grading scale — wraps on phones so the
           grading table drops below instead of pushing the card off the edge. */}
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-4 text-base">
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4 text-sm">
         <div className="pt-1">
           <p>স্থাপিতঃ {toBn(settings.established_year || '১৯৭২')} ইং</p>
           <p>মোবাইল নম্বরঃ {toBn(settings.phone || '')}</p>
         </div>
-        <p className="pt-1 text-lg">EIIN: {toBn(settings.eiin || '')}</p>
+        <p className="pt-1 text-base">EIIN: {toBn(settings.eiin || '')}</p>
         <table className="border-collapse text-sm">
           <thead>
             <tr><th className={cell}>গ্রেড</th><th className={cell}>ব্যাপ্তি</th><th className={cell}>পয়েন্ট</th></tr>
@@ -116,10 +116,10 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       </div>
 
       {/* Exam title */}
-      <h2 className="mt-3 text-center text-xl font-bold">{bnExamName(examName, examYear)}</h2>
+      <h2 className="mt-3 text-center text-lg font-bold">{bnExamName(examName, examYear)}</h2>
 
       {/* Student line */}
-      <div className="mt-3 flex flex-wrap justify-between gap-2 text-base font-medium">
+      <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm font-medium">
         <span>শিক্ষার্থীর নামঃ {student.full_name}</span>
         <span>শ্রেণিঃ {bnClassName(student.className)}</span>
         <span>শাখাঃ {bnSection(student.sectionName)}</span>
@@ -129,7 +129,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       {/* Marks table — scrolls sideways on a narrow screen instead of
           pushing the card (and the Roll / Merit lines) off the edge. */}
       <div className="overflow-x-auto print:overflow-visible">
-      <table className="mt-3 w-full border-collapse text-base">
+      <table className="mt-3 w-full border-collapse text-sm">
         <thead>
           <tr>
             <th className="border border-gray-800 border-b-2 px-2 py-1.5 text-left">ক্রমিক</th>
@@ -159,7 +159,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
                 </>
               )}
               {i === 0 && (
-                <td className="border border-gray-800 px-2 py-1 text-center align-middle text-lg font-bold" rowSpan={flatRows.length}>
+                <td className="border border-gray-800 px-2 py-1 text-center align-middle text-base font-bold" rowSpan={flatRows.length}>
                   {toBnNum(gpa, 2)}
                 </td>
               )}
@@ -177,14 +177,14 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       </div>
 
       {/* Totals + merit + publish date */}
-      <div className="mt-6 flex justify-between text-base">
+      <div className="mt-6 flex justify-between text-sm">
         <span>সর্বমোট নম্বরঃ {toBnNum(totalMarks, 0)}</span>
         <span>মেধাক্রমঃ {meritPosition !== null ? toBn(meritPosition) : ''}</span>
       </div>
-      <p className="mt-5 text-base">ফলাফল প্রকাশের তারিখঃ</p>
+      <p className="mt-5 text-sm">ফলাফল প্রকাশের তারিখঃ</p>
 
       {/* Signatures */}
-      <div className="mt-12 flex justify-between gap-4 text-base">
+      <div className="mt-12 flex justify-between gap-4 text-sm">
         <div className="text-center">
           <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
         </div>
