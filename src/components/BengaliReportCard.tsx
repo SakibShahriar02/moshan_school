@@ -167,13 +167,13 @@ export default function BengaliReportCard({ student, examName, examYear, subject
             </tr>
           ))}
           <tr className="font-bold">
-            <td className="py-1" />
-            <td className="py-1" />
+            <td className="border border-gray-800 px-2 py-1" />
+            <td className="border border-gray-800 px-2 py-1" />
             <td className="border border-gray-800 px-2 py-1 text-right" colSpan={1 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
             <td className="border border-gray-800 px-2 py-1 text-center">{toBnNum(totalMarks, 0)}</td>
-            <td className="py-1" />
-            <td className="py-1" />
-            <td className="py-1" />
+            <td className="border border-gray-800 px-2 py-1" />
+            <td className="border border-gray-800 px-2 py-1" />
+            <td className="border border-gray-800 px-2 py-1" />
           </tr>
         </tbody>
       </table>
