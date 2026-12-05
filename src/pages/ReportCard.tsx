@@ -182,13 +182,13 @@ export default function ReportCard() {
           </div>
           <table className="mt-6 w-full border-collapse text-sm leading-[1.2]">
             <thead><tr className="bg-gray-50 text-left">
-              <th className="border border-gray-800 border-b-2 px-3 py-2">Subject</th>
-              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Written</th>
-              {showMcq && <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">MCQ</th>}
-              {showPractical && <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Practical</th>}
-              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Total</th>
-              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Grade</th>
-              <th className="border border-gray-800 border-b-2 px-3 py-2 text-center">Point</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap">Subject</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">Written</th>
+              {showMcq && <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">MCQ</th>}
+              {showPractical && <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">Practical</th>}
+              <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">Total</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">Grade</th>
+              <th className="border border-gray-800 border-b-2 px-3 py-2 whitespace-nowrap text-center">Point</th>
             </tr></thead>
             <tbody>{englishFlat.length ? englishFlat.map((s) => (
               <tr key={s.key}>
