@@ -70,9 +70,17 @@ export default function Teachers() {
   }
   useEffect(() => { load() }, [])
 
+  // Snapshots of each drawer form as it opened, so closing with unsaved
+  // typing asks before discarding (Drawer dirty prop).
+  const [editInitial, setEditInitial] = useState({ name: '', email: '', phone: '' })
+  const [assignInitial, setAssignInitial] = useState({ teacherId: '', classId: '', yearId: '', sectionId: '', subjectIds: '' })
+  const addDirty = !!(newName || newEmail || newPhone || newPassword)
+  const editDirty = editName !== editInitial.name || editEmail !== editInitial.email || editPhone !== editInitial.phone || !!editPassword
+  const assignDirty = teacherId !== assignInitial.teacherId || classId !== assignInitial.classId || assignYearId !== assignInitial.yearId || assignSectionId !== assignInitial.sectionId || [...assignSubjectIds].sort().join(',') !== assignInitial.subjectIds
+
   function openAddTeacher() { setNewName(''); setNewEmail(''); setNewPhone(''); setNewPassword(''); setError(null); setAddedMsg(null); setDrawer('teacher') }
-  function openAssign() { setTeacherId(''); setClassId(''); setAssignSubjectIds([]); setAssignSectionId(''); setAssignYearId(years.length ? (years.find((v) => v.is_current) ?? years[0]).id : ''); setError(null); setNotice(null); setDrawer('assign') }
-  function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditEmail(t.email); setEditPhone(t.phone ?? ''); setEditPassword(''); setError(null); setNotice(null); setDrawer('edit') }
+  function openAssign() { const yearId = years.length ? (years.find((v) => v.is_current) ?? years[0]).id : ''; setTeacherId(''); setClassId(''); setAssignSubjectIds([]); setAssignSectionId(''); setAssignYearId(yearId); setError(null); setNotice(null); setAssignInitial({ teacherId: '', classId: '', yearId, sectionId: '', subjectIds: '' }); setDrawer('assign') }
+  function openEditTeacher(t: Profile) { setEditing(t); setEditName(t.full_name); setEditEmail(t.email); setEditPhone(t.phone ?? ''); setEditPassword(''); setError(null); setNotice(null); setEditInitial({ name: t.full_name, email: t.email, phone: t.phone ?? '' }); setDrawer('edit') }
 
   async function saveEdit(e: React.FormEvent) {
     e.preventDefault(); setError(null); setNotice(null)
@@ -191,7 +199,7 @@ export default function Teachers() {
           </table></div>)}
       </Card>
 
-      <Drawer title="Add Teacher" sub="Creates the teacher's sign-in account and teacher role. They sign in with this email and the temporary password." open={drawer === 'teacher'} onClose={() => setDrawer(null)}>
+      <Drawer title="Add Teacher" sub="Creates the teacher's sign-in account and teacher role. They sign in with this email and the temporary password." open={drawer === 'teacher'} onClose={() => setDrawer(null)} dirty={addDirty}>
         <form onSubmit={addTeacher} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
             <Input value={newName} onChange={(e) => setNewName(e.target.value)} /></div>
@@ -210,7 +218,7 @@ export default function Teachers() {
         </form>
       </Drawer>
 
-      <Drawer title="Edit Teacher" sub="Changing the email sends a confirmation link to the new address — it only takes effect after the teacher clicks it. A new password takes effect immediately." open={drawer === 'edit'} onClose={() => setDrawer(null)}>
+      <Drawer title="Edit Teacher" sub="Changing the email sends a confirmation link to the new address — it only takes effect after the teacher clicks it. A new password takes effect immediately." open={drawer === 'edit'} onClose={() => setDrawer(null)} dirty={editDirty}>
         <form onSubmit={saveEdit} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Full name</label>
             <Input value={editName} onChange={(e) => setEditName(e.target.value)} /></div>
@@ -228,7 +236,7 @@ export default function Teachers() {
         </form>
       </Drawer>
 
-      <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects. Tick several subjects to assign them all at once." open={drawer === 'assign'} onClose={() => setDrawer(null)}>
+      <Drawer title="Assign Teacher" sub="Teachers can only see and enter marks for their assigned classes and subjects. Tick several subjects to assign them all at once." open={drawer === 'assign'} onClose={() => setDrawer(null)} dirty={assignDirty}>
         <form onSubmit={assign} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Academic year</label>
             <Select value={assignYearId} onChange={(e) => setAssignYearId(e.target.value)} className="w-full">
