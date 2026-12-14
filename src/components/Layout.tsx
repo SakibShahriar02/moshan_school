@@ -88,7 +88,7 @@ export default function Layout() {
           <span className="min-w-0 flex-1 truncate font-bold text-navy-700">{schoolName}</span>
           <button onClick={signOutAll} className="shrink-0 text-sm text-gray-600">Sign out</button>
         </header>
-        <main className="p-4 max-w-7xl mx-auto"><Outlet /></main>
+        <main className="p-4 max-w-[1600px] mx-auto"><Outlet /></main>
       </div>
     </div>
   )
