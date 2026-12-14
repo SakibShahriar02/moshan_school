@@ -50,6 +50,14 @@ export default function Students() {
   const [editError, setEditError] = useState<string | null>(null)
 
   const [drawer, setDrawer] = useState<'student' | 'enrol' | 'edit-enrol' | null>(null)
+  // Snapshots of each drawer form as it opened, so closing with unsaved
+  // typing asks before discarding (Drawer dirty prop).
+  const [studentInitial, setStudentInitial] = useState({ code: '', name: '', gender: 'Male', guardian: '', phone: '' })
+  const [enrolInitial, setEnrolInitial] = useState({ studentId: '', yearId: '', classId: '', sectionId: '', groupId: '', roll: '' })
+  const [editEnrolInitial, setEditEnrolInitial] = useState({ yearId: '', classId: '', sectionId: '', groupId: '', roll: '' })
+  const studentDirty = code !== studentInitial.code || name !== studentInitial.name || gender !== studentInitial.gender || guardian !== studentInitial.guardian || phone !== studentInitial.phone
+  const enrolDirty = enrolStudentId !== enrolInitial.studentId || enrolYearId !== enrolInitial.yearId || enrolClassId !== enrolInitial.classId || enrolSectionId !== enrolInitial.sectionId || enrolGroupId !== enrolInitial.groupId || enrolRoll !== enrolInitial.roll
+  const editEnrolDirty = editYearId !== editEnrolInitial.yearId || editClassId !== editEnrolInitial.classId || editSectionId !== editEnrolInitial.sectionId || editGroupId !== editEnrolInitial.groupId || editRoll !== editEnrolInitial.roll
 
   async function load() {
     setLoading(true)
@@ -91,11 +99,15 @@ export default function Students() {
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   function openAddStudent() {
-    setEditing(null); setCode(nextCode(rows)); setName(''); setGender('Male'); setGuardian(''); setPhone(''); setError(null)
+    const init = { code: nextCode(rows), name: '', gender: 'Male', guardian: '', phone: '' }
+    setEditing(null); setCode(init.code); setName(init.name); setGender(init.gender); setGuardian(init.guardian); setPhone(init.phone); setError(null)
+    setStudentInitial(init)
     setDrawer('student')
   }
   function openEditStudent(r: Student) {
-    setEditing(r); setCode(r.student_code); setName(r.full_name); setGender(r.gender ?? 'Male'); setGuardian(r.guardian_name ?? ''); setPhone(r.guardian_phone ?? ''); setError(null)
+    const init = { code: r.student_code, name: r.full_name, gender: r.gender ?? 'Male', guardian: r.guardian_name ?? '', phone: r.guardian_phone ?? '' }
+    setEditing(r); setCode(init.code); setName(init.name); setGender(init.gender); setGuardian(init.guardian); setPhone(init.phone); setError(null)
+    setStudentInitial(init)
     setDrawer('student')
   }
 
@@ -137,6 +149,7 @@ export default function Students() {
 
   function openEnrol() {
     setEnrolStudentId(''); setEnrolClassId(''); setEnrolSectionId(''); setEnrolGroupId(''); setEnrolRoll(''); setEnrolMsg(null); setEnrolError(null)
+    setEnrolInitial({ studentId: '', yearId: enrolYearId, classId: '', sectionId: '', groupId: '', roll: '' })
     setDrawer('enrol')
   }
 
@@ -161,6 +174,7 @@ export default function Students() {
   function openEditEnrolment(e: Enrolment) {
     setEditingEnrolment(e)
     setEditYearId(e.academic_year_id); setEditClassId(e.class_id); setEditSectionId(e.section_id); setEditGroupId(e.group_id); setEditRoll(String(e.roll_number)); setEditError(null)
+    setEditEnrolInitial({ yearId: e.academic_year_id, classId: e.class_id, sectionId: e.section_id, groupId: e.group_id, roll: String(e.roll_number) })
     setDrawer('edit-enrol')
   }
 
@@ -295,7 +309,7 @@ export default function Students() {
         </Card>
       )}
 
-      <Drawer title={editing ? 'Edit Student' : 'Add Student'} sub="Student code is filled in automatically with the next free MHS number — change it if needed." onClose={() => setDrawer(null)} open={drawer === 'student'}>
+      <Drawer title={editing ? 'Edit Student' : 'Add Student'} sub="Student code is filled in automatically with the next free MHS number — change it if needed." onClose={() => setDrawer(null)} open={drawer === 'student'} dirty={studentDirty}>
           <form onSubmit={save} className="space-y-4">
             <div><label className="mb-1 block text-sm font-medium text-gray-700">Student ID</label>
               <Input value={code} onChange={(e) => setCode(e.target.value)} /></div>
@@ -315,7 +329,7 @@ export default function Students() {
           </form>
       </Drawer>
 
-      <Drawer title="Enrol Student" sub="Roll is filled with the next free roll for that class and section; change it if needed." onClose={() => setDrawer(null)} open={drawer === 'enrol'}>
+      <Drawer title="Enrol Student" sub="Roll is filled with the next free roll for that class and section; change it if needed." onClose={() => setDrawer(null)} open={drawer === 'enrol'} dirty={enrolDirty}>
           <form onSubmit={enrol} className="space-y-4">
             <div><label className="mb-1 block text-sm font-medium text-gray-700">Student</label>
               <Select value={enrolStudentId} onChange={(e) => setEnrolStudentId(e.target.value)} className="w-full">
@@ -354,7 +368,7 @@ export default function Students() {
           </form>
       </Drawer>
 
-      <Drawer title="Edit Enrolment" sub="Change the student's class, section, group or roll. Marks and results already entered stay with this enrolment." onClose={() => setDrawer(null)} open={drawer === 'edit-enrol'}>
+      <Drawer title="Edit Enrolment" sub="Change the student's class, section, group or roll. Marks and results already entered stay with this enrolment." onClose={() => setDrawer(null)} open={drawer === 'edit-enrol'} dirty={editEnrolDirty}>
           <form onSubmit={saveEnrolment} className="space-y-4">
             <div><label className="mb-1 block text-sm font-medium text-gray-700">Student</label>
               <Input value={editingEnrolment ? `${rows.find((r) => r.id === editingEnrolment.student_id)?.full_name ?? ''} (${rows.find((r) => r.id === editingEnrolment.student_id)?.student_code ?? ''})` : ''} readOnly /></div>
