@@ -48,7 +48,11 @@ export default function Drawer({ title, sub, open, onClose, children }: {
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg px-2 py-1 text-xl leading-none text-gray-400 hover:bg-gray-100 hover:text-gray-700">×</button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {/* The form fills the drawer height and its last row (the action
+            buttons) is pinned to the bottom as a footer, so short forms
+            don't leave a large empty gap below the buttons. Long forms
+            scroll as before, with the buttons after the last field. */}
+        <div className="flex flex-1 flex-col overflow-y-auto px-5 py-4 [&>form]:flex [&>form]:flex-1 [&>form]:flex-col [&>form>*:last-child]:!mt-auto [&>form>*:last-child]:-mx-5 [&>form>*:last-child]:border-t [&>form>*:last-child]:border-gray-100 [&>form>*:last-child]:px-5 [&>form>*:last-child]:pt-4">{children}</div>
       </div>
     </div>
   )
