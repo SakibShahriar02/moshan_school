@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
  * Slide-over drawer (right side panel) for Add / Edit forms.
@@ -37,8 +38,11 @@ export default function Drawer({ title, sub, open, onClose, children }: {
   }, [open, onClose])
 
   if (!visible) return null
-  return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true">
+  // Rendered through a portal at the end of <body>: pages wrap content in
+  // space-y-6, whose margin-top would otherwise push this fixed overlay
+  // 24px down and leave an uncovered strip at the top of the screen.
+  return createPortal(
+    <div className="no-print fixed inset-0 z-50" role="dialog" aria-modal="true">
       <div className={`absolute inset-0 bg-black/40 transition-opacity duration-300 ${slidIn ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} />
       <div className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-white shadow-xl transition-transform duration-300 ${slidIn ? 'translate-x-0' : 'translate-x-full'}`}>
         <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
@@ -54,6 +58,7 @@ export default function Drawer({ title, sub, open, onClose, children }: {
             scroll as before, with the buttons after the last field. */}
         <div className="flex flex-1 flex-col overflow-y-auto px-5 py-4 [&>form]:flex [&>form]:flex-1 [&>form]:flex-col [&>form>*:last-child]:!mt-auto [&>form>*:last-child]:-mx-5 [&>form>*:last-child]:border-t [&>form>*:last-child]:border-gray-100 [&>form>*:last-child]:px-5 [&>form>*:last-child]:pt-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
