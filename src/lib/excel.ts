@@ -101,7 +101,19 @@ export async function exportMarksheet(row: TabulationRow, school: string, meta: 
 /* ---------- Import parsing with validation + duplicate detection ---------- */
 export interface ImportError { row: number; field: string; message: string }
 export interface StudentImportRow { student_code: string; name: string; class_name: string; section: string; group: string; roll: number; gender?: string; date_of_birth?: string }
-export interface MarksImportRow { student_code: string; cq?: number | null; mcq?: number | null; practical?: number | null; written?: number | null; absent?: boolean }
+export interface MarksSubjectConfig {
+  code: string; name: string; examSubjectId: string
+  components: Record<string, number>
+}
+export interface WideMarkCell {
+  examSubjectId: string; subjectCode: string
+  cq: number | null; mcq: number | null; practical: number | null; written: number | null
+  is_absent: boolean
+}
+export interface WideMarksRow {
+  student_code: string; row: number
+  cells: WideMarkCell[]; blankSubjects: string[]
+}
 
 export function parseStudentRows(data: Record<string, unknown>[]): { valid: StudentImportRow[]; errors: ImportError[] } {
   const valid: StudentImportRow[] = []
@@ -124,28 +136,122 @@ export function parseStudentRows(data: Record<string, unknown>[]): { valid: Stud
   return { valid, errors }
 }
 
-export function parseMarksRows(data: Record<string, unknown>[], maxima: Record<string, number>): { valid: MarksImportRow[]; errors: ImportError[] } {
-  const valid: MarksImportRow[] = []
+export interface RollImportRow { student_code: string; roll: number; row: number }
+
+/**
+ * Parse a roll-update file (student_code, roll). Rows with a blank
+ * student_code are ignored, so a template with pre-filled rolls can be
+ * filled in only for the students being updated. Duplicate codes or
+ * duplicate rolls in the file are errors.
+ */
+export function parseRollRows(data: Record<string, unknown>[]): { valid: RollImportRow[]; errors: ImportError[] } {
+  const valid: RollImportRow[] = []
+  const errors: ImportError[] = []
+  const seenCodes = new Set<string>()
+  const seenRolls = new Set<number>()
+  data.forEach((r, i) => {
+    const rowNo = i + 2
+    const code = String(r.student_code ?? r['Student ID'] ?? '').trim().toUpperCase()
+    if (!code) return
+    const roll = Number(r.roll ?? r.Roll ?? r.roll_number)
+    let ok = true
+    if (!isValidStudentCode(code)) { errors.push({ row: rowNo, field: 'student_code', message: `Invalid student code "${code}" (expected MHS###)` }); ok = false }
+    else if (seenCodes.has(code)) { errors.push({ row: rowNo, field: 'student_code', message: `Duplicate student code "${code}" in file` }); ok = false }
+    else seenCodes.add(code)
+    if (!Number.isInteger(roll) || roll < 1) { errors.push({ row: rowNo, field: 'roll', message: 'Roll must be a positive integer' }); ok = false }
+    else if (seenRolls.has(roll)) { errors.push({ row: rowNo, field: 'roll', message: `Duplicate roll ${roll} in file` }); ok = false }
+    else seenRolls.add(roll)
+    if (ok) valid.push({ student_code: code, roll, row: rowNo })
+  })
+  return { valid, errors }
+}
+
+const MARK_COMPONENTS = ['cq', 'mcq', 'practical', 'written'] as const
+
+/**
+ * Parse a wide marks file: one row per student, one column per subject
+ * component named `<SUBJECTCODE>_<component>` (e.g. BAN1_cq, BAN1_mcq,
+ * ICT8_practical), plus student_code. Headers arrive lowercased from
+ * readXlsxFile. "AB" in any cell of a subject (or in `<CODE>_absent`)
+ * marks that subject absent. A subject left fully blank produces no
+ * mark (it stays missing). Rows with a blank student_code are ignored,
+ * so pre-filled template rows can be left unused. Values are validated
+ * against the exam's real configured maxima.
+ */
+export function parseWideMarksRows(
+  data: Record<string, unknown>[],
+  subjects: MarksSubjectConfig[],
+): { valid: WideMarksRow[]; errors: ImportError[] } {
+  const valid: WideMarksRow[] = []
   const errors: ImportError[] = []
   const seen = new Set<string>()
   data.forEach((r, i) => {
     const rowNo = i + 2
     const code = String(r.student_code ?? r['Student ID'] ?? '').trim().toUpperCase()
-    if (!isValidStudentCode(code)) { errors.push({ row: rowNo, field: 'student_code', message: `Invalid student code "${code}"` }); return }
+    if (!code) return
+    if (!isValidStudentCode(code)) { errors.push({ row: rowNo, field: 'student_code', message: `Invalid student code "${code}" (expected MHS###)` }); return }
     if (seen.has(code)) { errors.push({ row: rowNo, field: 'student_code', message: `Duplicate marks row for "${code}"` }); return }
     seen.add(code)
-    const row: MarksImportRow = { student_code: code, absent: String(r.absent ?? '').toUpperCase() === 'AB' }
+    const cells: WideMarkCell[] = []
+    const blankSubjects: string[] = []
     let bad = false
-    for (const [key, max] of Object.entries(maxima)) {
-      const raw = r[key]
-      if (raw === '' || raw === null || raw === undefined) { row[key as keyof MarksImportRow] = null as never; continue }
-      const v = Number(raw)
-      if (Number.isNaN(v) || v < 0 || v > max) { errors.push({ row: rowNo, field: key, message: `${key}=${raw} outside 0..${max}` }); bad = true }
-      else row[key as keyof MarksImportRow] = v as never
+    for (const s of subjects) {
+      const prefix = s.code.toLowerCase()
+      const absentFlag = String(r[`${prefix}_absent`] ?? '').trim().toUpperCase() === 'AB'
+      const values: Record<string, number | null> = { cq: null, mcq: null, practical: null, written: null }
+      let anyValue = false
+      let absent = absentFlag
+      for (const key of MARK_COMPONENTS) {
+        const raw = r[`${prefix}_${key}`]
+        if (raw === '' || raw === null || raw === undefined) continue
+        if (String(raw).trim().toUpperCase() === 'AB') { absent = true; continue }
+        const max = s.components[key] ?? 0
+        const v = Number(raw)
+        if (Number.isNaN(v) || v < 0 || v > max) {
+          errors.push({
+            row: rowNo, field: `${s.code}_${key}`,
+            message: max > 0
+              ? `${s.code} ${key.toUpperCase()}=${raw} is outside 0..${max} (the configured maximum)`
+              : `${s.code} ${key.toUpperCase()}=${raw} but this component's maximum is 0 for the exam — put the mark in the component the Exam Subjects page configures`,
+          })
+          bad = true
+          continue
+        }
+        values[key] = v
+        anyValue = true
+      }
+      if (absent) {
+        cells.push({ examSubjectId: s.examSubjectId, subjectCode: s.code, cq: null, mcq: null, practical: null, written: null, is_absent: true })
+      } else if (anyValue) {
+        cells.push({
+          examSubjectId: s.examSubjectId, subjectCode: s.code,
+          cq: values.cq, mcq: values.mcq, practical: values.practical, written: values.written,
+          is_absent: false,
+        })
+      } else {
+        blankSubjects.push(s.code)
+      }
     }
-    if (!bad) valid.push(row)
+    if (!bad) valid.push({ student_code: code, row: rowNo, cells, blankSubjects })
   })
   return { valid, errors }
+}
+
+// ExcelJS returns formula cells as { formula, result } objects and rich
+// text as { richText: [...] }. Unwrap them to the plain value so parsers
+// see numbers/strings, not objects (Number({formula,result}) is NaN).
+function plainCellValue(v: unknown): unknown {
+  if (v && typeof v === 'object') {
+    const o = v as { formula?: string; sharedFormula?: string; result?: unknown; richText?: { text: string }[]; text?: string }
+    if ('formula' in o || 'sharedFormula' in o) {
+      const r = o.result as { error?: string } | undefined
+      if (r && typeof r === 'object' && typeof r.error === 'string') return r.error
+      return o.result ?? ''
+    }
+    if (Array.isArray(o.richText)) return o.richText.map((t) => t.text).join('')
+    if (typeof o.text === 'string') return o.text
+  }
+  return v
 }
 
 export async function readXlsxFile(file: File): Promise<Record<string, unknown>[]> {
@@ -155,9 +261,9 @@ export async function readXlsxFile(file: File): Promise<Record<string, unknown>[
   const rows: Record<string, unknown>[] = []
   const headers: string[] = []
   ws.eachRow((row, n) => {
-    if (n === 1) { row.eachCell((c, col) => { headers[col - 1] = String(c.value ?? '').trim().toLowerCase().replace(/\s+/g, '_') }); return }
+    if (n === 1) { row.eachCell((c, col) => { headers[col - 1] = String(plainCellValue(c.value) ?? '').trim().toLowerCase().replace(/\s+/g, '_') }); return }
     const obj: Record<string, unknown> = {}
-    row.eachCell((c, col) => { obj[headers[col - 1]] = c.value })
+    row.eachCell((c, col) => { obj[headers[col - 1]] = plainCellValue(c.value) })
     if (Object.values(obj).some((v) => v !== null && v !== '')) rows.push(obj)
   })
   return rows
