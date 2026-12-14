@@ -2,27 +2,32 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, BtnGhost, Select, Input, Empty, Loading } from '../components/ui'
-import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseMarksRows, type ImportError, type TabulationRow } from '../lib/excel'
-import { insertRow, fetchTable } from '../lib/api'
+import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseWideMarksRows, parseRollRows, type ImportError, type TabulationRow, type MarksSubjectConfig } from '../lib/excel'
+import { insertRow, updateRow, fetchTable } from '../lib/api'
 
 export default function ExcelPage() {
   const schoolName = useSchoolName()
-  const [exams, setExams] = useState<{ id: string; name: string }[]>([])
+  const [exams, setExams] = useState<{ id: string; name: string; academic_year_id?: string }[]>([])
   const [classes, setClasses] = useState<{ id: string; name: string; level: number }[]>([])
   const [years, setYears] = useState<{ id: string; name: string; is_current?: boolean }[]>([])
+  const [sections, setSections] = useState<{ id: string; class_id: string; name: string }[]>([])
   const [examId, setExamId] = useState('')
   const [classId, setClassId] = useState('')
   const [importYearId, setImportYearId] = useState('')
+  const [importClassId, setImportClassId] = useState('')
+  const [importSectionId, setImportSectionId] = useState('')
+  const [importExamId, setImportExamId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<Record<string, unknown>[]>([])
   const [importErrors, setImportErrors] = useState<ImportError[]>([])
-  const [importKind, setImportKind] = useState<'students' | 'marks'>('students')
+  const [importKind, setImportKind] = useState<'students' | 'marks' | 'rolls'>('students')
 
   useEffect(() => {
-    supabase.from('exams').select('id,name').then(({ data }) => setExams((data ?? []) as never))
+    supabase.from('exams').select('id,name,academic_year_id').then(({ data }) => setExams((data ?? []) as never))
     supabase.from('classes').select('id,name,level').order('level').then(({ data }) => setClasses((data ?? []) as never))
+    supabase.from('sections').select('id,class_id,name').then(({ data }) => setSections((data ?? []) as never))
     supabase.from('academic_years').select('id,name,is_current').then(({ data }) => {
       const y = (data ?? []) as { id: string; name: string; is_current?: boolean }[]
       setYears(y)
@@ -74,11 +79,97 @@ export default function ExcelPage() {
         setImportErrors(errors)
         setMessage(`${valid.length} valid student row(s), ${errors.length} error(s). Review below, then Commit.`)
         ;(window as unknown as { __pendingStudents?: unknown }).__pendingStudents = valid
-      } else {
-        const { valid, errors } = parseMarksRows(data, { cq: 30, mcq: 20, practical: 25, written: 25 })
+      } else if (importKind === 'rolls') {
+        if (!importYearId || !importClassId || !importSectionId) {
+          setImportErrors([{ row: 0, field: 'selection', message: 'Choose academic year, class and section above, then upload the file again.' }])
+          ;(window as unknown as { __pendingRolls?: unknown }).__pendingRolls = []
+          return
+        }
+        const { valid, errors } = parseRollRows(data)
+        const className = classes.find((c) => c.id === importClassId)?.name ?? ''
+        const sectionName = sections.find((s) => s.id === importSectionId)?.name ?? ''
+        const yearName = years.find((y) => y.id === importYearId)?.name ?? ''
+        const { data: scopeData, error: scopeErr } = await supabase.from('enrollments')
+          .select('id,roll_number,students!inner(student_code,full_name)')
+          .eq('academic_year_id', importYearId).eq('class_id', importClassId).eq('section_id', importSectionId)
+        if (scopeErr) throw scopeErr
+        const scope = (scopeData ?? []) as unknown as { id: string; roll_number: number; students: { student_code: string; full_name: string } }[]
+        const byCode = new Map(scope.map((e) => [e.students.student_code.toUpperCase(), e]))
+        const holderByRoll = new Map(scope.map((e) => [e.roll_number, e.students.student_code.toUpperCase()]))
+        const fileCodes = new Set(valid.map((v) => v.student_code))
+        const updates: { enrolmentId: string; student_code: string; roll: number }[] = []
+        for (const v of valid) {
+          const enr = byCode.get(v.student_code)
+          if (!enr) { errors.push({ row: v.row, field: 'student_code', message: `"${v.student_code}" is not enrolled in ${className} Section ${sectionName} for ${yearName}` }); continue }
+          const holder = holderByRoll.get(v.roll)
+          if (holder && holder !== v.student_code && !fileCodes.has(holder)) {
+            const holderName = byCode.get(holder)?.students.full_name ?? holder
+            errors.push({ row: v.row, field: 'roll', message: `Roll ${v.roll} is currently held by ${holderName} (${holder}), who is not in this file` })
+            continue
+          }
+          updates.push({ enrolmentId: enr.id, student_code: v.student_code, roll: v.roll })
+        }
         setImportErrors(errors)
-        setMessage(`${valid.length} valid marks row(s), ${errors.length} error(s). Component maxima used for validation: CQ 30, MCQ 20, Practical 25, Written 25 — adjust to the exam's configured components before committing.`)
-        ;(window as unknown as { __pendingMarks?: unknown }).__pendingMarks = valid
+        setMessage(`${updates.length} roll update(s) ready for ${className} Section ${sectionName} (${yearName}), ${errors.length} error(s). Review below, then Commit.`)
+        ;(window as unknown as { __pendingRolls?: unknown }).__pendingRolls = updates
+      } else {
+        // Marks import: one wide file for a chosen exam, class and section.
+        // Columns are student_code plus <SUBJECTCODE>_<component> per subject
+        // (e.g. BAN1_cq, BAN1_mcq). Values are validated against the exam's
+        // real configured maxima from Exam Subjects.
+        if (!importExamId || !importClassId || !importSectionId) {
+          setImportErrors([{ row: 0, field: 'selection', message: 'Choose exam, class and section above, then upload the file again.' }])
+          ;(window as unknown as { __pendingMarks?: unknown }).__pendingMarks = []
+          return
+        }
+        const exam = exams.find((x) => x.id === importExamId)
+        const cls = classes.find((c) => c.id === importClassId)
+        const className = cls?.name ?? ''
+        const sectionName = sections.find((s) => s.id === importSectionId)?.name ?? ''
+        const { data: esData, error: esErr } = await supabase.from('exam_subjects')
+          .select('id,subject_id,components,subjects(code,name,class_level)').eq('exam_id', importExamId)
+        if (esErr) throw esErr
+        type EsRow = { id: string; components: Record<string, number>; subjects: { code: string; name: string; class_level?: number } }
+        const esRows = (esData ?? []) as unknown as EsRow[]
+        // Class band: subjects are stored at the starting level of their band
+        // (6 for Classes 6–8, 9 for 9–10); a class uses the greatest level
+        // at or below its own — the same rule Marks Entry uses.
+        const level = cls?.level ?? 0
+        const bands = [...new Set(esRows.map((x) => x.subjects.class_level ?? 0))].filter((l) => l > 0 && l <= level)
+        const band = bands.length ? Math.max(...bands) : 0
+        const configs: MarksSubjectConfig[] = esRows
+          .filter((x) => (x.subjects.class_level ?? 0) === band && x.subjects.code)
+          .map((x) => ({ code: x.subjects.code, name: x.subjects.name, examSubjectId: x.id, components: x.components }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+        if (!configs.length) {
+          setImportErrors([{ row: 0, field: 'selection', message: `No subjects are configured for ${exam?.name ?? 'this exam'} and ${className}. Add them on the Exam Subjects page first.` }])
+          ;(window as unknown as { __pendingMarks?: unknown }).__pendingMarks = []
+          return
+        }
+        const { valid, errors } = parseWideMarksRows(data, configs)
+        const { data: scopeData, error: scopeErr } = await supabase.from('enrollments')
+          .select('id,roll_number,students!inner(student_code,full_name)')
+          .eq('academic_year_id', exam?.academic_year_id ?? '').eq('class_id', importClassId).eq('section_id', importSectionId)
+        if (scopeErr) throw scopeErr
+        const scope = (scopeData ?? []) as unknown as { id: string; roll_number: number; students: { student_code: string; full_name: string } }[]
+        const byCode = new Map(scope.map((e) => [e.students.student_code.toUpperCase(), e]))
+        const payload: { enrollment_id: string; exam_subject_id: string; cq: number | null; mcq: number | null; practical: number | null; written: number | null; is_absent: boolean; status: string }[] = []
+        let studentsReady = 0
+        let blankCells = 0
+        for (const v of valid) {
+          const enr = byCode.get(v.student_code)
+          if (!enr) { errors.push({ row: v.row, field: 'student_code', message: `"${v.student_code}" is not enrolled in ${className} Section ${sectionName} for this exam's year` }); continue }
+          studentsReady++
+          blankCells += v.blankSubjects.length
+          v.cells.forEach((c) => payload.push({
+            enrollment_id: enr.id, exam_subject_id: c.examSubjectId,
+            cq: c.cq, mcq: c.mcq, practical: c.practical, written: c.written,
+            is_absent: c.is_absent, status: 'approved',
+          }))
+        }
+        setImportErrors(errors)
+        setMessage(`${payload.length} mark(s) ready for ${studentsReady} student(s) in ${className} Section ${sectionName} (${exam?.name ?? ''}), ${errors.length} error(s). Committing replaces any existing marks for these students and subjects, saved as approved — the same as Submit on Marks Entry.${blankCells ? ` ${blankCells} subject cell(s) are blank and will stay missing; publishing needs every subject filled or marked AB.` : ''} Review below, then Commit.`)
+        ;(window as unknown as { __pendingMarks?: unknown }).__pendingMarks = payload
       }
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not read file') }
   }
@@ -123,6 +214,53 @@ export default function ExcelPage() {
     finally { setBusy(false) }
   }
 
+  async function commitRolls() {
+    const pending = (window as unknown as { __pendingRolls?: { enrolmentId: string; student_code: string; roll: number }[] }).__pendingRolls
+    if (!pending?.length) { setError('Nothing valid to commit.'); return }
+    setBusy(true); setError(null)
+    try {
+      // Two phases so swapping rolls between students cannot clash with the
+      // unique (year, class, section, roll) rule: first move everyone to a
+      // temporary roll, then set the final rolls.
+      for (let i = 0; i < pending.length; i++) await updateRow('enrollments', pending[i].enrolmentId, { roll_number: 100000 + i })
+      for (const p of pending) await updateRow('enrollments', p.enrolmentId, { roll_number: p.roll })
+      const className = classes.find((c) => c.id === importClassId)?.name ?? ''
+      const sectionName = sections.find((s) => s.id === importSectionId)?.name ?? ''
+      setMessage(`Updated ${pending.length} roll(s) in ${className} Section ${sectionName}.`)
+      setPreview([]); setImportErrors([])
+      ;(window as unknown as { __pendingRolls?: unknown }).__pendingRolls = []
+    } catch {
+      setError('Roll update stopped part-way — some rolls may show temporary numbers (100000 and above). Upload the same file again and commit to finish.')
+    } finally { setBusy(false) }
+  }
+
+  async function commitMarks() {
+    const pending = (window as unknown as { __pendingMarks?: { enrollment_id: string; exam_subject_id: string; cq: number | null; mcq: number | null; practical: number | null; written: number | null; is_absent: boolean; status: string }[] }).__pendingMarks
+    if (!pending?.length) { setError('Nothing valid to commit.'); return }
+    setBusy(true); setError(null)
+    try {
+      // Upsert in chunks, the same write Marks Entry's Submit performs
+      // (status 'approved'). Re-uploading the same file safely re-applies.
+      for (let i = 0; i < pending.length; i += 500) {
+        const { error: upErr } = await supabase.from('marks').upsert(pending.slice(i, i + 500), { onConflict: 'enrollment_id,exam_subject_id' })
+        if (upErr) throw upErr
+      }
+      const examName = exams.find((x) => x.id === importExamId)?.name ?? ''
+      const className = classes.find((c) => c.id === importClassId)?.name ?? ''
+      const sectionName = sections.find((s) => s.id === importSectionId)?.name ?? ''
+      setMessage(`Imported ${pending.length} mark(s) for ${className} Section ${sectionName} (${examName}), saved as approved. Check them on Marks Entry, then publish from Result Processing when every student is complete.`)
+      setPreview([]); setImportErrors([])
+      ;(window as unknown as { __pendingMarks?: unknown }).__pendingMarks = []
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message
+      setError(`Marks import stopped part-way${msg ? `: ${msg}` : ''}. Marks already saved stay saved — upload the same file again and commit to finish the rest.`)
+    } finally { setBusy(false) }
+  }
+
+  function resetImport() {
+    setPreview([]); setImportErrors([]); setMessage(null); setError(null)
+  }
+
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Excel Import &amp; Export</h1>
@@ -143,18 +281,46 @@ export default function ExcelPage() {
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>
       <Card>
-        <CardHeader title="Import" sub="Upload an XLSX file. Rows are previewed and validated — with duplicate detection and error reporting — before anything is committed. Student imports also enrol each student (class, section, group, roll from the file) into the academic year chosen here." />
+        <CardHeader title="Import" sub="Upload an XLSX file. Rows are previewed and validated — with duplicate detection and error reporting — before anything is committed. Student imports also enrol each student (class, section, group, roll from the file) into the academic year chosen here. Choose Update rolls to change existing students' rolls from a file for a chosen year, class and section." />
         <div className="flex flex-wrap gap-3 p-5">
-          <Select value={importKind} onChange={(e) => setImportKind(e.target.value as 'students' | 'marks')}>
-            <option value="students">Student records</option><option value="marks">Marks</option>
+          <Select value={importKind} onChange={(e) => { setImportKind(e.target.value as 'students' | 'marks' | 'rolls'); resetImport() }}>
+            <option value="students">Student records</option><option value="marks">Marks</option><option value="rolls">Update rolls</option>
           </Select>
           {importKind === 'students' && (
             <Select value={importYearId} onChange={(e) => setImportYearId(e.target.value)}>
               <option value="">Academic year (for enrolment)…</option>
               {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
             </Select>)}
+          {importKind === 'rolls' && (<>
+            <Select value={importYearId} onChange={(e) => { setImportYearId(e.target.value); resetImport() }}>
+              <option value="">Academic year…</option>
+              {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+            </Select>
+            <Select value={importClassId} onChange={(e) => { setImportClassId(e.target.value); setImportSectionId(''); resetImport() }}>
+              <option value="">Class…</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select value={importSectionId} onChange={(e) => { setImportSectionId(e.target.value); resetImport() }}>
+              <option value="">Section…</option>
+              {sections.filter((s) => !importClassId || s.class_id === importClassId).map((s) => <option key={s.id} value={s.id}>Section {s.name}</option>)}
+            </Select>
+          </>)}
+          {importKind === 'marks' && (<>
+            <Select value={importExamId} onChange={(e) => { setImportExamId(e.target.value); resetImport() }}>
+              <option value="">Exam…</option>
+              {exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </Select>
+            <Select value={importClassId} onChange={(e) => { setImportClassId(e.target.value); setImportSectionId(''); resetImport() }}>
+              <option value="">Class…</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select value={importSectionId} onChange={(e) => { setImportSectionId(e.target.value); resetImport() }}>
+              <option value="">Section…</option>
+              {sections.filter((s) => !importClassId || s.class_id === importClassId).map((s) => <option key={s.id} value={s.id}>Section {s.name}</option>)}
+            </Select>
+          </>)}
           <Input type="file" accept=".xlsx,.xls" className="w-72" onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f) }} />
-          <Btn disabled={busy || !preview.length || importErrors.length > 0} onClick={commitImport}>Commit Valid Rows</Btn>
+          <Btn disabled={busy || !preview.length || importErrors.length > 0} onClick={importKind === 'rolls' ? commitRolls : importKind === 'marks' ? commitMarks : commitImport}>Commit Valid Rows</Btn>
         </div>
         {importErrors.length > 0 && (
           <div className="px-5 pb-4"><p className="text-sm font-medium text-red-700 mb-2">Validation errors ({importErrors.length}) — fix the file and re-upload:</p>
@@ -163,7 +329,7 @@ export default function ExcelPage() {
           <div className="overflow-x-auto px-5 pb-5"><p className="text-sm font-medium mb-2">Preview (first 10 rows):</p>
             <table className="w-full text-xs"><thead><tr className="bg-gray-50 text-left">{Object.keys(preview[0]).map((k) => <th key={k} className="px-2 py-2">{k}</th>)}</tr></thead>
             <tbody>{preview.map((r, i) => <tr key={i} className="border-t">{Object.values(r).map((v, j) => <td key={j} className="px-2 py-1">{String(v ?? '')}</td>)}</tr>)}</tbody></table></div>)}
-        {preview.length === 0 && <div className="px-5 pb-5"><Empty text="No file loaded yet. Student template columns: student_code, name, class_name, section, group, roll. Marks template columns: student_code, cq, mcq, practical, written, absent (AB)." /></div>}
+        {preview.length === 0 && <div className="px-5 pb-5"><Empty text="No file loaded yet. Student template columns: student_code, name, class_name, section, group, roll. Marks template columns: student_code plus one column per subject component named like BAN1_cq, BAN1_mcq, ICT8_practical — write AB in a subject's cell to mark that subject absent; blank subjects stay missing; rows with a blank student_code are ignored. Roll-update template columns: student_code, roll — rows with a blank student_code are ignored." /></div>}
       </Card>
     </div>
   )
