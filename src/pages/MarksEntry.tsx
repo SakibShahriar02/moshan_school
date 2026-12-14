@@ -3,10 +3,12 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { Card, CardHeader, Btn, BtnGhost, Select, Empty, Loading, Badge } from '../components/ui'
 import { validateMark } from '../lib/validation'
+import { useUnsavedGuard } from '../lib/unsaved'
+import { buildSnapshot, cellKey, planAutoSave, type MarksSnapshot } from '../lib/marksAutosave'
 
 interface Enrol { id: string; roll_number: number; students: { full_name: string; student_code: string } }
-interface ExamSubject { id: string; exam_id: string; subject_id: string; components: Record<string, number>; pass_marks?: Record<string, number>; subjects: { name: string; full_marks: number } }
-interface SubjectCol { examSubjectId: string; subjectId: string; name: string; fullMarks: number; components: Record<string, number>; passMarks: Record<string, number>; visible: Component[] }
+interface ExamSubject { id: string; exam_id: string; subject_id: string; components: Record<string, number>; subjects: { name: string; full_marks: number } }
+interface SubjectCol { examSubjectId: string; subjectId: string; name: string; fullMarks: number; components: Record<string, number>; visible: Component[] }
 interface CellMark { cq: string; mcq: string; practical: string; written: string; absent: boolean; status: string; markId?: string }
 interface StudentRow { enrollmentId: string; roll: number; name: string; code: string; cells: Record<string, CellMark> }
 
@@ -43,6 +45,24 @@ export default function MarksEntry() {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const gridRef = useRef<HTMLTableElement>(null)
+  // Auto-save: changed cells save themselves as drafts shortly after typing
+  // stops (approved marks keep their status — auto-save never un-approves).
+  // Submit remains the deliberate approval step.
+  const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved')
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
+  const [autoError, setAutoError] = useState<string | null>(null)
+  const [dirtyInfo, setDirtyInfo] = useState({ dirty: 0, invalid: 0 })
+  const snapshotRef = useRef<MarksSnapshot>(new Map())
+  const rowsRef = useRef<StudentRow[]>([])
+  const columnsRef = useRef<SubjectCol[]>([])
+  const inFlightRef = useRef(false)
+  const flushAgainRef = useRef(false)
+  const submittingRef = useRef(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const retryRef = useRef(0)
+  const flushRef = useRef<() => Promise<void>>(async () => {})
+  rowsRef.current = rows
+  columnsRef.current = columns
 
   useEffect(() => {
     ;(async () => {
@@ -77,25 +97,31 @@ export default function MarksEntry() {
   const className = classes.find((c) => c.id === classId)?.name ?? ''
   const sectionName = sections.find((s) => s.id === sectionId)?.name ?? ''
 
-  async function loadStudents() {
+  async function loadStudents(opts?: { skipFlush?: boolean }) {
     if (!yearId || !examId || !classId || !sectionId) { setError('Select academic year, exam, class and section first.'); return }
+    // Save any pending edits of the current grid before replacing it.
+    if (!opts?.skipFlush) {
+      await flushRef.current()
+      const remaining = planAutoSave(rowsRef.current, columnsRef.current, snapshotRef.current, cellError)
+      if (remaining.dirtyCount > 0 && !window.confirm('Some changes could not be saved yet (fix the highlighted cells first). Reload anyway and lose them?')) return
+    }
     setLoading(true); setError(null); setMessage(null)
     try {
-      const { data: es, error: esErr } = await supabase.from('exam_subjects').select('id,exam_id,subject_id,components,pass_marks,subjects(name,full_marks)').eq('exam_id', examId)
+      const { data: es, error: esErr } = await supabase.from('exam_subjects').select('id,exam_id,subject_id,components,subjects(name,full_marks)').eq('exam_id', examId)
       if (esErr) throw esErr
       const all = (es ?? []) as unknown as ExamSubject[]
-      if (!all.length) { setError('No subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); setUnconfigured([]); setLoading(false); return }
+      if (!all.length) { setError('No subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); setUnconfigured([]); snapshotRef.current = new Map(); setLoading(false); return }
       const bandIds = new Set(classSubjects.map((s) => s.id))
       let cols: SubjectCol[] = all
         .filter((x) => bandIds.has(x.subject_id))
         .map((x) => ({
           examSubjectId: x.id, subjectId: x.subject_id, name: x.subjects.name, fullMarks: x.subjects.full_marks,
-          components: x.components, passMarks: x.pass_marks ?? {}, visible: visibleFor(x.components),
+          components: x.components, visible: visibleFor(x.components),
         }))
         .sort((a, b) => a.name.localeCompare(b.name))
       const missing = classSubjects.filter((s) => !all.some((x) => x.subject_id === s.id)).map((s) => s.name)
       setUnconfigured(missing)
-      if (!cols.length) { setError('None of this class’s subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); setLoading(false); return }
+      if (!cols.length) { setError('None of this class’s subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); snapshotRef.current = new Map(); setLoading(false); return }
       // Teachers only see the subjects they are assigned to (the same rule
       // the marks RLS policy enforces) — otherwise the whole save would fail
       // on the subjects they are not assigned to.
@@ -103,7 +129,7 @@ export default function MarksEntry() {
         const { data: asg } = await supabase.from('teacher_assignments').select('subject_id').eq('teacher_id', user.id).eq('academic_year_id', yearId).eq('class_id', classId).or(`section_id.is.null,section_id.eq.${sectionId}`)
         const allowedIds = new Set((asg ?? []).map((a: { subject_id: string }) => a.subject_id))
         cols = cols.filter((c) => allowedIds.has(c.subjectId))
-        if (!cols.length) { setError('You are not assigned to any subject in this class. Ask an admin to assign you on the Teachers page.'); setColumns([]); setRows([]); setLoading(false); return }
+        if (!cols.length) { setError('You are not assigned to any subject in this class. Ask an admin to assign you on the Teachers page.'); setColumns([]); setRows([]); snapshotRef.current = new Map(); setLoading(false); return }
       }
       setColumns(cols)
       const { data: enr, error: enrErr } = await supabase.from('enrollments')
@@ -112,7 +138,7 @@ export default function MarksEntry() {
       if (enrErr) throw enrErr
       const { data: mk } = await supabase.from('marks').select('*').in('exam_subject_id', cols.map((c) => c.examSubjectId))
       const byKey = new Map((mk ?? []).map((m: { enrollment_id: string; exam_subject_id: string }) => [`${m.enrollment_id}:${m.exam_subject_id}`, m]))
-      setRows(((enr ?? []) as unknown as Enrol[]).map((e) => {
+      const loadedRows = ((enr ?? []) as unknown as Enrol[]).map((e) => {
         const cells: Record<string, CellMark> = {}
         cols.forEach((c) => {
           const m = byKey.get(`${e.id}:${c.examSubjectId}`) as { id?: string; cq?: number; mcq?: number; practical?: number; written?: number; is_absent?: boolean; status?: string } | undefined
@@ -123,7 +149,10 @@ export default function MarksEntry() {
           }
         })
         return { enrollmentId: e.id, roll: e.roll_number, name: e.students.full_name, code: e.students.student_code, cells }
-      }))
+      })
+      setRows(loadedRows)
+      snapshotRef.current = buildSnapshot(loadedRows)
+      setSaveState('saved'); setAutoError(null); setDirtyInfo({ dirty: 0, invalid: 0 }); retryRef.current = 0
     } catch (err) { setError(err instanceof Error ? err.message : 'Load failed') }
     finally { setLoading(false) }
   }
@@ -164,23 +193,109 @@ export default function MarksEntry() {
     return counts
   }, [rows, columns])
 
+  // --- Auto-save ---------------------------------------------------------
+  // Writes only the cells that changed since the last save, preserving each
+  // cell's status (approved stays approved). Cells with validation errors
+  // are skipped and stay unsaved until fixed. The snapshot records the
+  // values actually sent, so typing during a save stays dirty and is
+  // picked up by the next save.
+  async function flushAutoSave() {
+    if (submittingRef.current) return
+    if (inFlightRef.current) { flushAgainRef.current = true; return }
+    const plan = planAutoSave(rowsRef.current, columnsRef.current, snapshotRef.current, cellError)
+    setDirtyInfo({ dirty: plan.dirtyCount, invalid: plan.invalid.length })
+    if (!plan.saves.length) { setSaveState(plan.dirtyCount ? 'pending' : 'saved'); return }
+    inFlightRef.current = true
+    setSaveState('saving')
+    try {
+      const { data, error: upErr } = await supabase.from('marks')
+        .upsert(plan.saves.map((s) => s.payload), { onConflict: 'enrollment_id,exam_subject_id' })
+        .select('id,enrollment_id,exam_subject_id,status')
+      if (upErr) throw upErr
+      const returned = new Map(((data ?? []) as { id: string; enrollment_id: string; exam_subject_id: string; status: string }[]).map((d) => [cellKey(d.enrollment_id, d.exam_subject_id), d]))
+      plan.saves.forEach((s) => {
+        snapshotRef.current.set(s.key, { values: s.values, status: returned.get(s.key)?.status ?? s.status })
+      })
+      // Reflect the saved statuses/ids without touching typed values.
+      setRows((rs) => rs.map((r) => {
+        let changed = false
+        const cells = { ...r.cells }
+        plan.saves.forEach((s) => {
+          if (s.enrollmentId !== r.enrollmentId) return
+          const cur = cells[s.examSubjectId]
+          const d = returned.get(s.key)
+          if (cur && (cur.status !== s.status || (d && cur.markId !== d.id))) {
+            cells[s.examSubjectId] = { ...cur, status: d?.status ?? s.status, markId: d?.id ?? cur.markId }
+            changed = true
+          }
+        })
+        return changed ? { ...r, cells } : r
+      }))
+      setAutoError(null); retryRef.current = 0
+      setLastSavedAt(new Date().toLocaleTimeString())
+      const after = planAutoSave(rowsRef.current, columnsRef.current, snapshotRef.current, cellError)
+      setDirtyInfo({ dirty: after.dirtyCount, invalid: after.invalid.length })
+      setSaveState(after.dirtyCount ? 'pending' : 'saved')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message
+      setAutoError(msg ?? 'Auto-save failed')
+      setSaveState('error')
+      if (retryRef.current < 3) {
+        retryRef.current += 1
+        setTimeout(() => { void flushRef.current() }, 6000)
+      }
+    } finally {
+      inFlightRef.current = false
+      if (flushAgainRef.current) { flushAgainRef.current = false; void flushRef.current() }
+    }
+  }
+  flushRef.current = flushAutoSave
+
+  // Debounce: save ~1.2s after the last change to the grid.
+  useEffect(() => {
+    if (!rows.length || !columns.length) return
+    const plan = planAutoSave(rows, columns, snapshotRef.current, cellError)
+    setDirtyInfo({ dirty: plan.dirtyCount, invalid: plan.invalid.length })
+    if (!plan.saves.length) {
+      if (!plan.dirtyCount) setSaveState('saved')
+      return
+    }
+    retryRef.current = 0
+    setSaveState('pending')
+    const t = setTimeout(() => { void flushRef.current() }, 1200)
+    timerRef.current = t
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, columns])
+
+  // Save pending edits if the page is left (the app stays alive, so the
+  // request completes), and warn before leaving only when auto-save
+  // cannot finish the job (invalid cells, a failed save, or mid-save).
+  useEffect(() => () => { void flushRef.current() }, [])
+  useUnsavedGuard('marks', dirtyInfo.invalid > 0 || saveState === 'error' || saveState === 'saving')
+
   // Submitting approves the marks straight away — there is no separate
   // approval step (migration 0009 lets teachers move a draft to approved).
-  async function saveAll(status: 'draft' | 'approved') {
+  // It stays a deliberate button; auto-save only ever writes drafts (or
+  // preserves an approved mark's status when an admin corrects it).
+  async function submitAll() {
     const bad: string[] = []
     rows.forEach((r) => columns.forEach((c) => {
       const err = cellError(r.cells[c.examSubjectId], c)
       if (err) bad.push(`${r.name} — ${c.name}: ${err}`)
     }))
     if (bad.length) { setError(`Fix validation errors first: ${bad[0]}`); return }
-    if (status === 'approved') {
-      const missing: string[] = []
-      rows.forEach((r) => columns.forEach((c) => {
-        const cell = r.cells[c.examSubjectId]
-        if (!cell.absent && c.visible.every((v) => cell[v] === '')) missing.push(`${r.name} — ${c.name}`)
-      }))
-      if (missing.length) { setError(`Cannot submit: ${missing.length} mark(s) have no marks entered (missing ≠ absent ≠ zero), e.g. ${missing[0]}. Enter marks or tick AB.`); return }
-    }
+    const missing: string[] = []
+    rows.forEach((r) => columns.forEach((c) => {
+      const cell = r.cells[c.examSubjectId]
+      if (!cell.absent && c.visible.every((v) => cell[v] === '')) missing.push(`${r.name} — ${c.name}`)
+    }))
+    if (missing.length) { setError(`Cannot submit: ${missing.length} mark(s) have no marks entered (missing ≠ absent ≠ zero), e.g. ${missing[0]}. Enter marks or tick AB.`); return }
+    // Stop auto-save first so a pending draft save cannot land after the
+    // submit and un-approve marks; wait out a save already in flight.
+    if (timerRef.current) clearTimeout(timerRef.current)
+    submittingRef.current = true
+    for (let i = 0; i < 100 && inFlightRef.current; i++) await new Promise((r) => setTimeout(r, 50))
     setSaving(true); setError(null)
     try {
       const payload = rows.flatMap((r) => columns.map((c) => {
@@ -191,13 +306,13 @@ export default function MarksEntry() {
           mcq: cell.absent ? null : cell.mcq === '' ? null : Number(cell.mcq),
           practical: cell.absent ? null : cell.practical === '' ? null : Number(cell.practical),
           written: cell.absent ? null : cell.written === '' ? null : Number(cell.written),
-          is_absent: cell.absent, status,
+          is_absent: cell.absent, status: 'approved',
         }
       }))
       const { error: upErr } = await supabase.from('marks').upsert(payload, { onConflict: 'enrollment_id,exam_subject_id' })
       if (upErr) throw upErr
-      setMessage(status === 'approved' ? `Submitted and approved ${payload.length} mark(s).` : `Draft saved (${payload.length} marks).`)
-      await loadStudents()
+      setMessage(`Submitted and approved ${payload.length} mark(s).`)
+      await loadStudents({ skipFlush: true })
     } catch (err) {
       // Supabase returns errors as plain objects, not Error instances, so
       // `err instanceof Error` is false and the real message was hidden
@@ -205,7 +320,7 @@ export default function MarksEntry() {
       const msg = err instanceof Error ? err.message : (err as { message?: string } | null)?.message
       setError(msg ?? 'Save failed')
     }
-    finally { setSaving(false) }
+    finally { setSaving(false); submittingRef.current = false }
   }
 
   /** Bulk paste from Excel: one column per subject, one row per student.
@@ -236,7 +351,7 @@ export default function MarksEntry() {
       })
       return next
     })
-    setMessage('Pasted values applied — review, then Save Draft.')
+    setMessage('Pasted values applied — they save automatically. Review, then Submit.')
   }
 
   const colsPerRow = columns.reduce((a, c) => a + c.visible.length, 0)
@@ -260,7 +375,7 @@ export default function MarksEntry() {
           <Select value={examId} onChange={(e) => setExamId(e.target.value)}><option value="">Exam…</option>{exams.filter((x) => !yearId || x.academic_year_id === yearId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
           <Select value={classId} onChange={(e) => { setClassId(e.target.value); setSectionId('') }}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
           <Select value={sectionId} onChange={(e) => setSectionId(e.target.value)}><option value="">Section…</option>{sections.filter((s) => !classId || s.class_id === classId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-          <Btn onClick={loadStudents} disabled={loading}>{loading ? 'Loading…' : 'Load Students'}</Btn>
+          <Btn onClick={() => loadStudents()} disabled={loading}>{loading ? 'Loading…' : 'Load Students'}</Btn>
         </div>
         {unconfigured.length > 0 && <p className="px-5 pb-4 text-sm text-amber-700">Not configured for this exam: {unconfigured.join(', ')} — add them on the Exam Subjects page to enter their marks here.</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
@@ -284,7 +399,7 @@ export default function MarksEntry() {
                 {columns.map((c) => (
                   <th key={c.examSubjectId} className="px-2 py-3 text-center">
                     <span className="block text-gray-700">{c.name}</span>
-                    <span className="block text-[11px] font-normal">{c.visible.map((v) => `${v.toUpperCase()} max ${c.components[v]}${(c.passMarks[v] ?? 0) > 0 ? ` (pass ${c.passMarks[v]})` : ''}`).join(' · ')}</span>
+                    <span className="block text-[11px] font-normal">{c.visible.map((v) => `${v.toUpperCase()} max ${c.components[v]}`).join(' · ')}</span>
                   </th>
                 ))}
                 <th className="px-4 py-3 text-center">Total</th>
@@ -297,6 +412,9 @@ export default function MarksEntry() {
                     const cell = r.cells[c.examSubjectId]
                     const err = cellError(cell, c)
                     const total = cellTotal(cell, c)
+                    // Approved marks are locked for teachers; head teachers
+                    // approve but do not edit values (migration 0004).
+                    const locked = (role === 'teacher' && cell.status === 'approved') || (role === 'head_teacher' && (cell.status === 'approved' || cell.status === 'submitted'))
                     const flatIdx = columns.slice(0, colIdx).reduce((a, cc) => a + cc.visible.length, 0)
                     return (
                       <td key={c.examSubjectId} className="px-1 py-2 text-center align-top">
@@ -304,7 +422,7 @@ export default function MarksEntry() {
                           {c.visible.map((v, j) => (
                             <span key={v} className="inline-flex flex-col items-center">
                               {c.visible.length > 1 && <span className="text-[10px] text-gray-400">{v.toUpperCase()}</span>}
-                              <input data-cell value={cell[v]} disabled={cell.absent} inputMode="decimal"
+                              <input data-cell value={cell[v]} disabled={cell.absent || locked} inputMode="decimal"
                                 onChange={(e) => setCell(i, c.examSubjectId, v, e.target.value)}
                                 onPaste={(e) => onPaste(e, i)}
                                 onKeyDown={(e) => onKeyDown(e, i, flatIdx + j)}
@@ -317,7 +435,7 @@ export default function MarksEntry() {
                             ? <span className="text-red-600">{err}</span>
                             : <>
                                 {total !== 'AB' && total > 0 && <span className="font-medium text-gray-700">{total}</span>}
-                                <label className="inline-flex cursor-pointer items-center gap-0.5 text-gray-500"><input type="checkbox" checked={cell.absent} onChange={(e) => setCell(i, c.examSubjectId, 'absent', e.target.checked)} /> AB</label>
+                                <label className="inline-flex cursor-pointer items-center gap-0.5 text-gray-500"><input type="checkbox" checked={cell.absent} disabled={locked} onChange={(e) => setCell(i, c.examSubjectId, 'absent', e.target.checked)} /> AB</label>
                               </>}
                         </div>
                       </td>
@@ -329,9 +447,17 @@ export default function MarksEntry() {
             </table>
           </div>
           <div className="flex flex-wrap gap-3 p-5">
-            <Btn onClick={() => saveAll('draft')} disabled={saving}>{saving ? 'Saving…' : 'Save Draft'}</Btn>
-            <Btn onClick={() => saveAll('approved')} disabled={saving} className="bg-navy-700 hover:bg-navy-600">Submit</Btn>
-            <BtnGhost onClick={loadStudents}>Reload</BtnGhost>
+            <Btn onClick={() => { void flushRef.current() }} disabled={saving || saveState === 'saving'}>{saveState === 'saving' ? 'Saving…' : 'Save Draft'}</Btn>
+            <Btn onClick={submitAll} disabled={saving} className="bg-navy-700 hover:bg-navy-600">Submit</Btn>
+            <BtnGhost onClick={() => loadStudents()}>Reload</BtnGhost>
+            <span className={`self-center text-xs ${autoError ? 'text-red-600' : dirtyInfo.invalid > 0 ? 'text-amber-700' : 'text-gray-500'}`}>
+              {saveState === 'saving' ? 'Saving…'
+                : autoError ? `Auto-save failed: ${autoError} — your typing is still on screen and will retry.`
+                : dirtyInfo.invalid > 0 ? `${dirtyInfo.invalid} cell(s) can't save yet — fix the highlighted errors. Everything else saves automatically.`
+                : dirtyInfo.dirty > 0 ? 'Unsaved changes…'
+                : lastSavedAt ? `All changes saved · ${lastSavedAt}`
+                : 'Changes save automatically as drafts.'}
+            </span>
             <span className="text-xs text-gray-500 self-center">Tip: paste a block copied from Excel (one column per subject, one row per student) into any cell. Arrow keys / Enter move between cells. Type AB in a cell, or tick AB under it, to mark absent. Missing ≠ Absent (AB) ≠ 0.</span>
           </div>
         </Card>)}
