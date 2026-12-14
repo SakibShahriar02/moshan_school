@@ -37,7 +37,19 @@ export default function Students() {
   const [enrolMsg, setEnrolMsg] = useState<string | null>(null)
   const [enrolError, setEnrolError] = useState<string | null>(null)
 
-  const [drawer, setDrawer] = useState<'student' | 'enrol' | null>(null)
+  const [filterYearId, setFilterYearId] = useState('')
+  const [filterClassId, setFilterClassId] = useState('')
+  const [filterSectionId, setFilterSectionId] = useState('')
+
+  const [editingEnrolment, setEditingEnrolment] = useState<Enrolment | null>(null)
+  const [editYearId, setEditYearId] = useState('')
+  const [editClassId, setEditClassId] = useState('')
+  const [editSectionId, setEditSectionId] = useState('')
+  const [editGroupId, setEditGroupId] = useState('')
+  const [editRoll, setEditRoll] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const [drawer, setDrawer] = useState<'student' | 'enrol' | 'edit-enrol' | null>(null)
 
   async function load() {
     setLoading(true)
@@ -52,6 +64,7 @@ export default function Students() {
       ])
       setRows(s); setYears(y); setClasses(c); setSections(sec); setGroups(g); setEnrolments(e)
       if (y.length && !enrolYearId) setEnrolYearId((y.find((v) => v.is_current) ?? y[0]).id)
+      if (y.length && !filterYearId) setFilterYearId((y.find((v) => v.is_current) ?? y[0]).id)
     } catch (e) { setError(e instanceof Error ? e.message : 'Load failed') }
     finally { setLoading(false) }
   }
@@ -144,6 +157,60 @@ export default function Students() {
     await deleteRow('enrollments', id); await load()
   }
 
+  // --- Edit enrolment (section / roll / group / class / year) ---
+  function openEditEnrolment(e: Enrolment) {
+    setEditingEnrolment(e)
+    setEditYearId(e.academic_year_id); setEditClassId(e.class_id); setEditSectionId(e.section_id); setEditGroupId(e.group_id); setEditRoll(String(e.roll_number)); setEditError(null)
+    setDrawer('edit-enrol')
+  }
+
+  const editTakenRolls = editingEnrolment
+    ? enrolments
+        .filter((x) => x.id !== editingEnrolment.id && x.academic_year_id === editYearId && x.class_id === editClassId && x.section_id === editSectionId)
+        .map((x) => x.roll_number)
+        .sort((a, b) => a - b)
+    : []
+
+  // When the placement changes, keep the roll if it is free there; otherwise
+  // suggest the next free roll so the user is not left with a clash.
+  function changeEditPlacement(yearId: string, classId: string, sectionId: string) {
+    if (!editingEnrolment || !yearId || !classId || !sectionId) return
+    const taken = new Set(enrolments.filter((x) => x.id !== editingEnrolment.id && x.academic_year_id === yearId && x.class_id === classId && x.section_id === sectionId).map((x) => x.roll_number))
+    const cur = Number(editRoll)
+    if (!Number.isInteger(cur) || cur < 1 || taken.has(cur)) {
+      setEditRoll(String(taken.size ? Math.max(...taken) + 1 : 1))
+    }
+  }
+
+  async function saveEnrolment(e: React.FormEvent) {
+    e.preventDefault(); setEditError(null)
+    if (!editingEnrolment) return
+    if (!editYearId || !editClassId || !editSectionId || !editGroupId) { setEditError('Choose academic year, class, section and group.'); return }
+    const roll = Number(editRoll)
+    if (!Number.isInteger(roll) || roll < 1) { setEditError('Roll must be a positive number.'); return }
+    const clashYear = enrolments.find((x) => x.id !== editingEnrolment.id && x.student_id === editingEnrolment.student_id && x.academic_year_id === editYearId)
+    if (clashYear) { setEditError('This student already has an enrolment in that year.'); return }
+    const clashRoll = enrolments.find((x) => x.id !== editingEnrolment.id && x.academic_year_id === editYearId && x.class_id === editClassId && x.section_id === editSectionId && x.roll_number === roll)
+    if (clashRoll) {
+      const holder = rows.find((r) => r.id === clashRoll.student_id)
+      setEditError(`Roll ${roll} is already taken in this section${holder ? ` by ${holder.full_name}` : ''}. Choose another roll.`)
+      return
+    }
+    try {
+      await updateRow('enrollments', editingEnrolment.id, { academic_year_id: editYearId, class_id: editClassId, section_id: editSectionId, group_id: editGroupId, roll_number: roll })
+      setEditingEnrolment(null)
+      setDrawer(null)
+      await load()
+    } catch (err) { setEditError(err instanceof Error ? err.message : 'Save failed — the roll may already be taken in this section.') }
+  }
+
+  const classLevel = (id: string) => classes.find((c) => c.id === id)?.level ?? 99
+  const sectionNameOf = (id: string) => sections.find((s) => s.id === id)?.name ?? ''
+  const visibleEnrolments = enrolments
+    .filter((e) => (!filterYearId || e.academic_year_id === filterYearId) && (!filterClassId || e.class_id === filterClassId) && (!filterSectionId || e.section_id === filterSectionId))
+    .slice()
+    .sort((a, b) => classLevel(a.class_id) - classLevel(b.class_id) || sectionNameOf(a.section_id).localeCompare(sectionNameOf(b.section_id)) || a.roll_number - b.roll_number)
+
   const tabBtn = (active: boolean) =>
     `rounded-lg px-4 py-2 text-sm font-medium ${active ? 'bg-emerald-600 text-white' : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'}`
 
@@ -193,11 +260,25 @@ export default function Students() {
 
       {tab === 'enrolment' && (
         <Card>
-          <CardHeader title={`Enrolments (${enrolments.length})`} sub="Put a student into a class, section and group for an academic year. A student can only be enrolled once per year — enrol them again next year." action={<Btn onClick={openEnrol} className="w-full justify-center sm:w-auto">+ Enrol Student</Btn>} />
-          {loading ? <Loading /> : enrolments.length === 0 ? <Empty text="No enrolments yet — enrol a student." /> : (
+          <CardHeader title={`Enrolments (${enrolments.length})`} sub="Put a student into a class, section and group for an academic year. A student can only be enrolled once per year — enrol them again next year. Use Edit on a row to change the student's section or roll." action={<Btn onClick={openEnrol} className="w-full justify-center sm:w-auto">+ Enrol Student</Btn>} />
+          <div className="flex flex-col gap-2 px-5 pt-4 sm:flex-row">
+            <Select value={filterYearId} onChange={(e) => setFilterYearId(e.target.value)} className="w-full sm:w-48">
+              <option value="">All years</option>
+              {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+            </Select>
+            <Select value={filterClassId} onChange={(e) => { setFilterClassId(e.target.value); setFilterSectionId('') }} className="w-full sm:w-48">
+              <option value="">All classes</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select value={filterSectionId} onChange={(e) => setFilterSectionId(e.target.value)} className="w-full sm:w-48">
+              <option value="">All sections</option>
+              {sections.filter((s) => !filterClassId || s.class_id === filterClassId).map((s) => <option key={s.id} value={s.id}>{classes.find((c) => c.id === s.class_id)?.name ?? ''} · Section {s.name}</option>)}
+            </Select>
+          </div>
+          {loading ? <Loading /> : enrolments.length === 0 ? <Empty text="No enrolments yet — enrol a student." /> : visibleEnrolments.length === 0 ? <Empty text="No enrolments match these filters." /> : (
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Student</th><th className="px-5 py-3">Year</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Group</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
-              <tbody>{enrolments.map((e) => (
+              <tbody>{visibleEnrolments.map((e) => (
                 <tr key={e.id} className="border-b hover:bg-gray-50">
                   <td className="px-5 py-3">{rows.find((r) => r.id === e.student_id)?.full_name ?? '—'} <span className="text-xs text-gray-400">{rows.find((r) => r.id === e.student_id)?.student_code ?? ''}</span></td>
                   <td className="px-5 py-3">{years.find((y) => y.id === e.academic_year_id)?.name ?? '—'}</td>
@@ -205,7 +286,10 @@ export default function Students() {
                   <td className="px-5 py-3">{sections.find((s) => s.id === e.section_id)?.name ?? '—'}</td>
                   <td className="px-5 py-3">{groups.find((g) => g.id === e.group_id)?.name ?? '—'}</td>
                   <td className="px-5 py-3">{e.roll_number}</td>
-                  <td className="px-5 py-3 text-right"><button className="text-red-600 hover:underline" onClick={() => removeEnrolment(e.id)}>Remove</button></td>
+                  <td className="px-5 py-3 text-right space-x-2">
+                    <button className="text-emerald-700 hover:underline" onClick={() => openEditEnrolment(e)}>Edit</button>
+                    <button className="text-red-600 hover:underline" onClick={() => removeEnrolment(e.id)}>Remove</button>
+                  </td>
                 </tr>))}</tbody>
             </table></div>)}
         </Card>
@@ -265,6 +349,43 @@ export default function Students() {
             {unenrolled.length === 0 && rows.length > 0 && <p className="text-sm text-gray-500">Every student is already enrolled for the selected year.</p>}
             <div className="flex gap-2 pt-2">
               <Btn type="submit" className="flex-1 justify-center">Enrol</Btn>
+              <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
+            </div>
+          </form>
+      </Drawer>
+
+      <Drawer title="Edit Enrolment" sub="Change the student's class, section, group or roll. Marks and results already entered stay with this enrolment." onClose={() => setDrawer(null)} open={drawer === 'edit-enrol'}>
+          <form onSubmit={saveEnrolment} className="space-y-4">
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Student</label>
+              <Input value={editingEnrolment ? `${rows.find((r) => r.id === editingEnrolment.student_id)?.full_name ?? ''} (${rows.find((r) => r.id === editingEnrolment.student_id)?.student_code ?? ''})` : ''} readOnly /></div>
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Academic year</label>
+              <Select value={editYearId} onChange={(e) => { setEditYearId(e.target.value); changeEditPlacement(e.target.value, editClassId, editSectionId) }} className="w-full">
+                <option value="">Year…</option>
+                {years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+              </Select></div>
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
+              <Select value={editClassId} onChange={(e) => { setEditClassId(e.target.value); setEditSectionId('') }} className="w-full">
+                <option value="">Class…</option>
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select></div>
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Section</label>
+              <Select value={editSectionId} onChange={(e) => { setEditSectionId(e.target.value); changeEditPlacement(editYearId, editClassId, e.target.value) }} className="w-full">
+                <option value="">Section…</option>
+                {sections.filter((s) => !editClassId || s.class_id === editClassId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </Select></div>
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Group</label>
+              <Select value={editGroupId} onChange={(e) => setEditGroupId(e.target.value)} className="w-full">
+                <option value="">Group…</option>
+                {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </Select></div>
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Roll</label>
+              <Input type="number" min={1} value={editRoll} onChange={(e) => setEditRoll(e.target.value)} />
+              {editYearId && editClassId && editSectionId && (
+                <p className="mt-1 text-xs text-gray-500">{editTakenRolls.length ? `Rolls taken in this section: ${editTakenRolls.join(', ')}` : 'No other students in this section yet.'}</p>
+              )}</div>
+            {editError && <p className="text-sm text-red-600">{editError}</p>}
+            <div className="flex gap-2 pt-2">
+              <Btn type="submit" className="flex-1 justify-center">Save Changes</Btn>
               <BtnGhost type="button" onClick={() => setDrawer(null)}>Cancel</BtnGhost>
             </div>
           </form>
