@@ -154,7 +154,7 @@ export default function ClassesSections() {
           </div>))}</div>
       </Card>
 
-      <Drawer title="Add Section" sub="Add a section (A, B, …) to one of Classes 6–10." open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+      <Drawer title="Add Section" sub="Add a section (A, B, …) to one of Classes 6–10." open={drawerOpen} onClose={() => setDrawerOpen(false)} dirty={!!(classId || sectionName)}>
         <form onSubmit={addSection} className="space-y-4">
           <div><label className="mb-1 block text-sm font-medium text-gray-700">Class</label>
             <Select value={classId} onChange={(e) => setClassId(e.target.value)} className="w-full">
@@ -175,6 +175,7 @@ export default function ClassesSections() {
         sub={renaming ? `${className(renaming.class_id)} · ${countFor(renaming.id)} student${countFor(renaming.id) === 1 ? '' : 's'} in this section. Students, rolls and marks stay with this group.` : ''}
         open={!!renaming}
         onClose={() => { if (!saving) setRenaming(null) }}
+        dirty={!!renaming && newName !== renaming.name}
       >
         {renaming && (
           <form onSubmit={saveRename} className="space-y-4">
