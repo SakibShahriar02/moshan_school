@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useUnsavedGuard } from '../lib/unsaved'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, Input, Select, Empty, Loading } from '../components/ui'
 
 interface Subject { id: string; name: string; code: string; full_marks: number; class_level: number | null }
-interface ExamSubjectRow { id: string; exam_id: string; subject_id: string; components: Record<string, number>; pass_mark: number; pass_marks?: Record<string, number> }
-interface RowState { included: boolean; rowId: string | null; written: number; cq: number; mcq: number; practical: number; passMark: number; passWritten: number; passCq: number; passMcq: number; passPractical: number; manual: { total: boolean; written: boolean; cq: boolean; mcq: boolean; practical: boolean } }
+interface ExamSubjectRow { id: string; exam_id: string; subject_id: string; components: Record<string, number>; pass_mark: number; pass_marks?: Record<string, number>; enforce_component_pass?: boolean }
+interface RowState { included: boolean; rowId: string | null; written: number; cq: number; mcq: number; practical: number; passMark: number; passWritten: number; passCq: number; passMcq: number; passPractical: number; enforceComponentPass: boolean; manual: { total: boolean; written: boolean; cq: boolean; mcq: boolean; practical: boolean } }
 
 const COMPONENTS = ['written', 'cq', 'mcq', 'practical'] as const
 type Component = (typeof COMPONENTS)[number]
@@ -12,7 +13,7 @@ const PASS_KEY: Record<Component, 'passWritten' | 'passCq' | 'passMcq' | 'passPr
 /** The school's convention: a component's pass mark is 33% of its maximum, rounded (70 -> 23, 30 -> 10, 10 -> 3, 100 -> 33). */
 const autoPass = (max: number) => Math.round((max * 33) / 100)
 
-const DEFAULT_ROW = (s: Subject): RowState => ({ included: false, rowId: null, written: s.full_marks, cq: 0, mcq: 0, practical: 0, passMark: autoPass(s.full_marks), passWritten: autoPass(s.full_marks), passCq: 0, passMcq: 0, passPractical: 0, manual: { total: false, written: false, cq: false, mcq: false, practical: false } })
+const DEFAULT_ROW = (s: Subject): RowState => ({ included: false, rowId: null, written: s.full_marks, cq: 0, mcq: 0, practical: 0, passMark: autoPass(s.full_marks), passWritten: autoPass(s.full_marks), passCq: 0, passMcq: 0, passPractical: 0, enforceComponentPass: false, manual: { total: false, written: false, cq: false, mcq: false, practical: false } })
 
 /** Configure which subjects belong to each exam, their component maxima (CQ / MCQ / Practical / Written), each component's own pass mark, and the pass mark for the subject's combined total. Marks Entry refuses a subject that has no row here. */
 export default function ExamSubjects() {
@@ -24,6 +25,15 @@ export default function ExamSubjects() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Serialized copy of the rows as last loaded/saved, so leaving (or
+  // switching exam) with unsaved edits warns first.
+  const [savedSnapshot, setSavedSnapshot] = useState('')
+  const serializeRows = (rs: Record<string, RowState>) => JSON.stringify(subjects.map((s) => {
+    const r = rs[s.id]
+    return r ? [s.id, r.included, r.written, r.cq, r.mcq, r.practical, r.passMark, r.passWritten, r.passCq, r.passMcq, r.passPractical, r.enforceComponentPass] : [s.id]
+  }))
+  const dirty = !!examId && savedSnapshot !== '' && serializeRows(rows) !== savedSnapshot
+  useUnsavedGuard('exam-subjects', dirty)
 
   useEffect(() => {
     ;(async () => {
@@ -60,6 +70,7 @@ export default function ExamSubjects() {
         next[s.id] = {
           included: true, rowId: existing.id, written, cq, mcq, practical,
           passMark: existing.pass_mark, passWritten, passCq, passMcq, passPractical,
+          enforceComponentPass: existing.enforce_component_pass ?? false,
           // A stored pass that matches its auto value is still automatic (it
           // follows future changes); one that differs was set by hand and stays.
           manual: {
@@ -72,6 +83,10 @@ export default function ExamSubjects() {
         }
       })
       setRows(next)
+      setSavedSnapshot(JSON.stringify(subjects.map((s) => {
+        const r = next[s.id]
+        return r ? [s.id, r.included, r.written, r.cq, r.mcq, r.practical, r.passMark, r.passWritten, r.passCq, r.passMcq, r.passPractical, r.enforceComponentPass] : [s.id]
+      })))
       setLoading(false)
     })()
   }, [examId, subjects])
@@ -139,7 +154,7 @@ export default function ExamSubjects() {
     try {
       const upserts = included.map((s) => {
         const r = rows[s.id]
-        return { exam_id: examId, subject_id: s.id, components: { written: r.written, cq: r.cq, mcq: r.mcq, practical: r.practical }, pass_mark: r.passMark, pass_marks: { written: r.passWritten, cq: r.passCq, mcq: r.passMcq, practical: r.passPractical } }
+        return { exam_id: examId, subject_id: s.id, components: { written: r.written, cq: r.cq, mcq: r.mcq, practical: r.practical }, pass_mark: r.passMark, pass_marks: { written: r.passWritten, cq: r.passCq, mcq: r.passMcq, practical: r.passPractical }, enforce_component_pass: r.enforceComponentPass }
       })
       if (upserts.length) {
         const { error: upErr } = await supabase.from('exam_subjects').upsert(upserts, { onConflict: 'exam_id,subject_id' })
@@ -150,6 +165,7 @@ export default function ExamSubjects() {
         const { error: delErr } = await supabase.from('exam_subjects').delete().in('id', toDelete)
         if (delErr) throw delErr
       }
+      setSavedSnapshot(serializeRows(rows))
       setMessage(`Saved: ${included.length} subject(s) configured for this exam.`)
     } catch (err) { setError(err instanceof Error ? err.message : 'Save failed') }
     finally { setSaving(false) }
@@ -160,13 +176,14 @@ export default function ExamSubjects() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Exam Subjects</h1>
       <Card>
-        <CardHeader title="Configure subjects for an exam" sub="Marks Entry only accepts a subject that is configured here. Component maxima must add up to the subject's full marks — the workbook uses combined totals, so the whole mark goes in Written unless the school splits it into CQ / MCQ / Practical. Under each component the first number is its maximum and the second (amber) is that component's own pass mark — e.g. Written 70 → pass 23, MCQ 30 → pass 10, Practical 10 → pass 3. Changing a maximum fills in 33% of it as the pass mark until you type a different one. The Total pass column is the sum of the component pass marks — e.g. Written 17 + MCQ 10 = 27 — so a student who passes every component also passes the total. It stays changeable: typing a different total keeps it, and typing the sum back makes it follow the components again." />
+        <CardHeader title="Configure subjects for an exam" sub="Marks Entry only accepts a subject that is configured here. Component maxima must add up to the subject's full marks — the workbook uses combined totals, so the whole mark goes in Written unless the school splits it into CQ / MCQ / Practical. Under each component the first number is its maximum and the second (amber) is that component's own pass mark. Publishing enforces the Total pass: a student passes the subject when the combined total (all components added together) reaches it. For pure combined behaviour set every component pass to 0 and type the Total pass last (33 for a 100-mark subject, 17 for a 50-mark one) — zeroing the components pulls the automatic total to 0, so the total must be typed after them. For a combined subject like Bangla 1st + 2nd paper the two Total passes are added together (33 + 27 = 60 out of 180 with the current maxima). Tick Separate pass on a subject to make publishing also fail it when any component is below its own pass mark (a blank component counts as 0; a pass mark of 0 never fails). Leave it unticked for combined-only behaviour." />
         <div className="flex flex-wrap gap-3 p-5">
-          <Select value={examId} onChange={(e) => setExamId(e.target.value)}>
+          <Select value={examId} onChange={(e) => { if (dirty && !window.confirm('You have unsaved changes to this exam’s configuration. Switch exam without saving?')) return; setExamId(e.target.value) }}>
             <option value="">Exam…</option>
             {exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
           <Btn onClick={save} disabled={saving || !examId}>{saving ? 'Saving…' : 'Save Configuration'}</Btn>
+          {dirty && <span className="self-center text-sm text-amber-600">Unsaved changes</span>}
         </div>
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
@@ -181,6 +198,7 @@ export default function ExamSubjects() {
                 <th key={c} className="px-2 py-3">{c === 'written' ? 'Written' : c.toUpperCase()}<span className="block text-[11px] font-normal normal-case text-gray-400">max / pass</span></th>
               ))}
               <th className="px-2 py-3">Total pass</th>
+              <th className="px-2 py-3">Separate pass<span className="block text-[11px] font-normal normal-case text-gray-400">fail if any component below its pass</span></th>
             </tr></thead>
             <tbody>{subjects.map((s) => {
               const r = rows[s.id] ?? DEFAULT_ROW(s)
@@ -207,6 +225,11 @@ export default function ExamSubjects() {
                       onChange={(e) => setTotalPass(s.id, Number(e.target.value))}
                       title="Pass mark for the subject's combined total (sum of the component pass marks)"
                       className="w-20 rounded border border-gray-300 px-2 py-1 text-center disabled:bg-gray-100" />
+                  </td>
+                  <td className="px-1 py-2 text-center">
+                    <input type="checkbox" checked={r.enforceComponentPass} disabled={!r.included}
+                      onChange={(e) => setRow(s.id, { enforceComponentPass: e.target.checked })}
+                      title="When ticked, publishing fails this subject if any component is below its own pass mark" />
                   </td>
                 </tr>)
             })}</tbody>
