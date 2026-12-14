@@ -7,8 +7,8 @@ import { useUnsavedGuard } from '../lib/unsaved'
 import { buildSnapshot, cellKey, planAutoSave, type MarksSnapshot } from '../lib/marksAutosave'
 
 interface Enrol { id: string; roll_number: number; students: { full_name: string; student_code: string } }
-interface ExamSubject { id: string; exam_id: string; subject_id: string; components: Record<string, number>; subjects: { name: string; full_marks: number } }
-interface SubjectCol { examSubjectId: string; subjectId: string; name: string; fullMarks: number; components: Record<string, number>; visible: Component[] }
+interface ExamSubject { id: string; exam_id: string; subject_id: string; components: Record<string, number>; pass_marks?: Record<string, number>; enforce_component_pass?: boolean; subjects: { name: string; full_marks: number } }
+interface SubjectCol { examSubjectId: string; subjectId: string; name: string; fullMarks: number; components: Record<string, number>; visible: Component[]; passMarks?: Record<string, number>; enforceComponentPass?: boolean }
 interface CellMark { cq: string; mcq: string; practical: string; written: string; absent: boolean; status: string; markId?: string }
 interface StudentRow { enrollmentId: string; roll: number; name: string; code: string; cells: Record<string, CellMark> }
 
@@ -107,7 +107,7 @@ export default function MarksEntry() {
     }
     setLoading(true); setError(null); setMessage(null)
     try {
-      const { data: es, error: esErr } = await supabase.from('exam_subjects').select('id,exam_id,subject_id,components,subjects(name,full_marks)').eq('exam_id', examId)
+      const { data: es, error: esErr } = await supabase.from('exam_subjects').select('id,exam_id,subject_id,components,pass_marks,enforce_component_pass,subjects(name,full_marks)').eq('exam_id', examId)
       if (esErr) throw esErr
       const all = (es ?? []) as unknown as ExamSubject[]
       if (!all.length) { setError('No subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); setUnconfigured([]); snapshotRef.current = new Map(); setLoading(false); return }
@@ -117,6 +117,7 @@ export default function MarksEntry() {
         .map((x) => ({
           examSubjectId: x.id, subjectId: x.subject_id, name: x.subjects.name, fullMarks: x.subjects.full_marks,
           components: x.components, visible: visibleFor(x.components),
+          passMarks: x.pass_marks, enforceComponentPass: x.enforce_component_pass,
         }))
         .sort((a, b) => a.name.localeCompare(b.name))
       const missing = classSubjects.filter((s) => !all.some((x) => x.subject_id === s.id)).map((s) => s.name)
@@ -399,7 +400,7 @@ export default function MarksEntry() {
                 {columns.map((c) => (
                   <th key={c.examSubjectId} className="px-2 py-3 text-center">
                     <span className="block text-gray-700">{c.name}</span>
-                    <span className="block text-[11px] font-normal">{c.visible.map((v) => `${v.toUpperCase()} max ${c.components[v]}`).join(' · ')}</span>
+                    <span className="block text-[11px] font-normal">{c.visible.map((v) => `${v.toUpperCase()} max ${c.components[v]}`).join(' · ')}{c.enforceComponentPass ? ` · ${c.visible.map((v) => `pass ${v.toUpperCase()} ${c.passMarks?.[v] ?? 0}`).join(' · ')}` : ''}</span>
                   </th>
                 ))}
                 <th className="px-4 py-3 text-center">Total</th>
