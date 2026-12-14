@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Card, CardHeader, Btn, Input, Loading } from '../components/ui'
+import { useUnsavedGuard } from '../lib/unsaved'
 
 export default function Settings() {
   const [id, setId] = useState<string | null>(null)
@@ -14,10 +15,18 @@ export default function Settings() {
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Last-saved values, so leaving with unsaved edits warns first.
+  const [savedValues, setSavedValues] = useState<Record<string, string> | null>(null)
+  const currentValues = { name, nameBn, address, phone, email, eiin, establishedYear }
+  const dirty = savedValues !== null && Object.entries(currentValues).some(([k, v]) => savedValues[k] !== v)
+  useUnsavedGuard('settings', dirty)
 
   useEffect(() => {
     supabase.from('school_settings').select('*').limit(1).single().then(({ data }) => {
-      if (data) { setId(data.id); setName(data.school_name); setNameBn(data.school_name_bn ?? ''); setAddress(data.address ?? ''); setPhone(data.phone ?? ''); setEmail(data.email ?? ''); setEiin(data.eiin ?? ''); setEstablishedYear(data.established_year ?? '') }
+      if (data) {
+        setId(data.id); setName(data.school_name); setNameBn(data.school_name_bn ?? ''); setAddress(data.address ?? ''); setPhone(data.phone ?? ''); setEmail(data.email ?? ''); setEiin(data.eiin ?? ''); setEstablishedYear(data.established_year ?? '')
+        setSavedValues({ name: data.school_name, nameBn: data.school_name_bn ?? '', address: data.address ?? '', phone: data.phone ?? '', email: data.email ?? '', eiin: data.eiin ?? '', establishedYear: data.established_year ?? '' })
+      }
       setLoading(false)
     })
   }, [])
@@ -28,7 +37,8 @@ export default function Settings() {
     const { error: err } = id
       ? await supabase.from('school_settings').update(payload).eq('id', id)
       : await supabase.from('school_settings').insert(payload)
-    if (err) setError(err.message); else setMessage('Settings saved.')
+    if (err) setError(err.message)
+    else { setSavedValues({ ...currentValues }); setMessage('Settings saved.') }
   }
 
   if (loading) return <Loading />
@@ -45,7 +55,7 @@ export default function Settings() {
           <div><label className="text-sm font-medium">Email</label><Input value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <div><label className="text-sm font-medium">EIIN</label><Input value={eiin} onChange={(e) => setEiin(e.target.value)} /></div>
           <div><label className="text-sm font-medium">Established year</label><Input value={establishedYear} onChange={(e) => setEstablishedYear(e.target.value)} /></div>
-          <div className="sm:col-span-2"><Btn type="submit">Save Settings</Btn></div>
+          <div className="sm:col-span-2 flex items-center gap-3"><Btn type="submit">Save Settings</Btn>{dirty && <span className="text-sm text-amber-600">Unsaved changes</span>}</div>
         </form>
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
