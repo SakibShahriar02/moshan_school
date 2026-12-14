@@ -14,6 +14,8 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<Record<string, string>>({})
+  const [initialForm, setInitialForm] = useState<Record<string, string>>({})
+  const formDirty = fields.some((f) => (form[f.key] ?? '') !== (initialForm[f.key] ?? ''))
   const [editing, setEditing] = useState<Row | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
@@ -40,10 +42,12 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
 
   // Pre-fill field defaults (e.g. Full marks 100) so the Add form never
   // submits a blank for a column the database requires.
-  function openAdd() { setEditing(null); setForm(Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)]))); setError(null); setDrawerOpen(true) }
+  function openAdd() { const init = Object.fromEntries(fields.filter((f) => f.default !== undefined).map((f) => [f.key, String(f.default)])); setEditing(null); setForm(init); setInitialForm(init); setError(null); setDrawerOpen(true) }
   function openEdit(r: Row) {
+    const init = Object.fromEntries(fields.map((f) => [f.key, String(r[f.key] ?? '')]))
     setEditing(r)
-    setForm(Object.fromEntries(fields.map((f) => [f.key, String(r[f.key] ?? '')])))
+    setForm(init)
+    setInitialForm(init)
     setError(null); setDrawerOpen(true)
   }
 
@@ -90,7 +94,7 @@ export default function SimpleCrud({ title, sub, table, fields, orderBy }: {
           </table></div>)}
       </Card>
 
-      <Drawer title={editing ? 'Edit' : 'Add'} sub={sub} open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+      <Drawer title={editing ? 'Edit' : 'Add'} sub={sub} open={drawerOpen} onClose={() => setDrawerOpen(false)} dirty={formDirty}>
         <form onSubmit={save} className="space-y-4">
           {fields.map((f) => (
             <div key={f.key}>
