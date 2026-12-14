@@ -54,9 +54,9 @@ export default function Layout() {
         <School className="h-8 w-8 shrink-0 text-emerald-400" />
         <div className="min-w-0 pr-8"><p className="font-bold leading-tight truncate">{schoolName}</p><p className="text-xs text-white/60">Result Management System</p></div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {items.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} onClick={() => setNavOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm', isActive ? 'bg-emerald-600 text-white' : 'text-white/80 hover:bg-white/10')}>
+          <NavLink key={to} to={to} end={to === '/'} onClick={() => setNavOpen(false)} className={({ isActive }) => cn('flex items-center gap-3 rounded-lg px-3 py-2 text-sm', isActive ? 'bg-emerald-600 text-white' : 'text-white/80 hover:bg-white/10')}>
             <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{label}</span>
           </NavLink>
         ))}
