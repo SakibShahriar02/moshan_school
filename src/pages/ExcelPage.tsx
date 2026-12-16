@@ -4,6 +4,7 @@ import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, BtnGhost, Select, Input, Empty, Loading } from '../components/ui'
 import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseWideMarksRows, parseRollRows, type ImportError, type TabulationRow, type MarksSubjectConfig } from '../lib/excel'
 import { insertRow, updateRow, fetchTable } from '../lib/api'
+import { restrictionsBySubject, subjectAppliesToSection } from '../lib/subjectSections'
 
 export default function ExcelPage() {
   const schoolName = useSchoolName()
@@ -129,7 +130,7 @@ export default function ExcelPage() {
         const { data: esData, error: esErr } = await supabase.from('exam_subjects')
           .select('id,subject_id,components,subjects(code,name,class_level)').eq('exam_id', importExamId)
         if (esErr) throw esErr
-        type EsRow = { id: string; components: Record<string, number>; subjects: { code: string; name: string; class_level?: number } }
+        type EsRow = { id: string; subject_id: string; components: Record<string, number>; subjects: { code: string; name: string; class_level?: number } }
         const esRows = (esData ?? []) as unknown as EsRow[]
         // Class band: subjects are stored at the starting level of their band
         // (6 for Classes 6–8, 9 for 9–10); a class uses the greatest level
@@ -137,8 +138,12 @@ export default function ExcelPage() {
         const level = cls?.level ?? 0
         const bands = [...new Set(esRows.map((x) => x.subjects.class_level ?? 0))].filter((l) => l > 0 && l <= level)
         const band = bands.length ? Math.max(...bands) : 0
+        // Section-scoped subjects (0020): only subjects that belong to
+        // the chosen section are imported for it.
+        const { data: ssRows } = await supabase.from('subject_sections').select('subject_id,section_id')
+        const restrictions = restrictionsBySubject(ssRows ?? [])
         const configs: MarksSubjectConfig[] = esRows
-          .filter((x) => (x.subjects.class_level ?? 0) === band && x.subjects.code)
+          .filter((x) => (x.subjects.class_level ?? 0) === band && x.subjects.code && subjectAppliesToSection(restrictions, x.subject_id, importSectionId))
           .map((x) => ({ code: x.subjects.code, name: x.subjects.name, examSubjectId: x.id, components: x.components }))
           .sort((a, b) => a.name.localeCompare(b.name))
         if (!configs.length) {

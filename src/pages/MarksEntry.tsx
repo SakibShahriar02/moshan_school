@@ -5,6 +5,7 @@ import { Card, CardHeader, Btn, BtnGhost, Select, Empty, Loading, Badge } from '
 import { validateMark } from '../lib/validation'
 import { useUnsavedGuard } from '../lib/unsaved'
 import { buildSnapshot, cellKey, planAutoSave, type MarksSnapshot } from '../lib/marksAutosave'
+import { restrictionsBySubject, subjectAppliesToSection } from '../lib/subjectSections'
 
 interface Enrol { id: string; roll_number: number; students: { full_name: string; student_code: string } }
 interface ExamSubject { id: string; exam_id: string; subject_id: string; components: Record<string, number>; pass_marks?: Record<string, number>; enforce_component_pass?: boolean; subjects: { name: string; full_marks: number } }
@@ -111,16 +112,22 @@ export default function MarksEntry() {
       if (esErr) throw esErr
       const all = (es ?? []) as unknown as ExamSubject[]
       if (!all.length) { setError('No subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); setUnconfigured([]); snapshotRef.current = new Map(); setLoading(false); return }
+      // Section-scoped subjects (0020): a subject restricted to other
+      // sections (e.g. Home Economics in Section B) does not appear in
+      // this section's grid and is not required here.
+      const { data: ssRows } = await supabase.from('subject_sections').select('subject_id,section_id')
+      const restrictions = restrictionsBySubject(ssRows ?? [])
+      const appliesHere = (subjectId: string) => subjectAppliesToSection(restrictions, subjectId, sectionId)
       const bandIds = new Set(classSubjects.map((s) => s.id))
       let cols: SubjectCol[] = all
-        .filter((x) => bandIds.has(x.subject_id))
+        .filter((x) => bandIds.has(x.subject_id) && appliesHere(x.subject_id))
         .map((x) => ({
           examSubjectId: x.id, subjectId: x.subject_id, name: x.subjects.name, fullMarks: x.subjects.full_marks,
           components: x.components, visible: visibleFor(x.components),
           passMarks: x.pass_marks, enforceComponentPass: x.enforce_component_pass,
         }))
         .sort((a, b) => a.name.localeCompare(b.name))
-      const missing = classSubjects.filter((s) => !all.some((x) => x.subject_id === s.id)).map((s) => s.name)
+      const missing = classSubjects.filter((s) => appliesHere(s.id) && !all.some((x) => x.subject_id === s.id)).map((s) => s.name)
       setUnconfigured(missing)
       if (!cols.length) { setError('None of this class’s subjects are configured for the selected exam yet. Add them on the Exam Subjects page.'); setColumns([]); setRows([]); snapshotRef.current = new Map(); setLoading(false); return }
       // Teachers only see the subjects they are assigned to (the same rule

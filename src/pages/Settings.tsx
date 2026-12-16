@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { Card, CardHeader, Btn, Input, Loading } from '../components/ui'
+import { Card, CardHeader, Btn, BtnGhost, Input, Loading } from '../components/ui'
 import { useUnsavedGuard } from '../lib/unsaved'
+import { useAuth } from '../contexts/AuthContext'
+import { buildBackup } from '../lib/backup'
 
 export default function Settings() {
   const [id, setId] = useState<string | null>(null)
@@ -20,6 +22,25 @@ export default function Settings() {
   const currentValues = { name, nameBn, address, phone, email, eiin, establishedYear }
   const dirty = savedValues !== null && Object.entries(currentValues).some(([k, v]) => savedValues[k] !== v)
   useUnsavedGuard('settings', dirty)
+  const { role } = useAuth()
+  const [backingUp, setBackingUp] = useState(false)
+  const [backupMsg, setBackupMsg] = useState<string | null>(null)
+  const [backupError, setBackupError] = useState<string | null>(null)
+
+  async function downloadBackup() {
+    setBackingUp(true); setBackupMsg(null); setBackupError(null)
+    try {
+      const { blob, filename, totalRows } = await buildBackup((m) => setBackupMsg(m))
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = filename
+      document.body.appendChild(a); a.click(); a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setBackupMsg(`Backup downloaded: ${filename} (${totalRows} rows across all tables, ${(blob.size / 1024).toFixed(0)} KB). Keep it somewhere private — it contains student and teacher details.`)
+    } catch (err) {
+      setBackupError(err instanceof Error ? err.message : 'Backup failed')
+    } finally { setBackingUp(false) }
+  }
 
   useEffect(() => {
     supabase.from('school_settings').select('*').limit(1).single().then(({ data }) => {
@@ -60,6 +81,18 @@ export default function Settings() {
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>
+      {role === 'admin' && (
+        <Card>
+          <CardHeader title="Backup" sub="One-click copy of the whole system to keep on your own computer: every table's data, a ready-to-run restore file, and the database structure (schema migrations), packed into a single .zip. Sign-in passwords cannot be included in a browser backup — accounts can be recreated from the backup (the README inside explains how). Keep the file private; it contains student and teacher details." />
+          <div className="flex flex-wrap items-center gap-3 p-5">
+            <Btn onClick={downloadBackup} disabled={backingUp}>{backingUp ? 'Preparing backup…' : 'Download backup (.zip)'}</Btn>
+            <BtnGhost onClick={() => window.open('https://github.com/SakibShahriar02/moshan_school/archive/refs/heads/main.zip', '_blank')}>Download source code</BtnGhost>
+            <span className="text-xs text-gray-500">Source code downloads the website code from GitHub. For a backup that also carries password hashes, use the pg_dump scripts.</span>
+          </div>
+          {backupMsg && <p className="px-5 pb-4 text-sm text-emerald-700">{backupMsg}</p>}
+          {backupError && <p className="px-5 pb-4 text-sm text-red-600">{backupError}</p>}
+        </Card>
+      )}
       <Card><CardHeader title="Grading Policy" sub="Bangladesh standard scale, stored in grading_scales and enforced in src/lib/gpa.ts and in the database publish function." />
         <div className="p-5 text-sm space-y-1">
           <p>80–100: A+ (5.00) · 70–79: A (4.00) · 60–69: A- (3.50) · 50–59: B (3.00)</p>

@@ -19,6 +19,7 @@ const DEFAULT_ROW = (s: Subject): RowState => ({ included: false, rowId: null, w
 export default function ExamSubjects() {
   const [exams, setExams] = useState<{ id: string; name: string }[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
+  const [sectionLabels, setSectionLabels] = useState<Map<string, string>>(new Map())
   const [examId, setExamId] = useState('')
   const [rows, setRows] = useState<Record<string, RowState>>({})
   const [loading, setLoading] = useState(true)
@@ -37,12 +38,21 @@ export default function ExamSubjects() {
 
   useEffect(() => {
     ;(async () => {
-      const [e, s] = await Promise.all([
+      const [e, s, ss, secs] = await Promise.all([
         supabase.from('exams').select('id,name').order('name'),
         supabase.from('subjects').select('id,name,code,full_marks,class_level').order('code'),
+        supabase.from('subject_sections').select('subject_id,section_id'),
+        supabase.from('sections').select('id,name,classes(name)'),
       ])
       setExams((e.data ?? []) as never)
       setSubjects((s.data ?? []) as never)
+      const secName = new Map(((secs.data ?? []) as unknown as { id: string; name: string; classes?: { name: string } | null }[]).map((x) => [x.id, `${x.classes?.name ?? ''} ${x.name}`.trim()]))
+      const labels = new Map<string, string>()
+      ;(ss.data ?? []).forEach((r: { subject_id: string; section_id: string }) => {
+        const label = secName.get(r.section_id) ?? 'a section'
+        labels.set(r.subject_id, labels.has(r.subject_id) ? `${labels.get(r.subject_id)}, ${label}` : label)
+      })
+      setSectionLabels(labels)
       if (e.data?.length) setExamId(e.data[0].id)
       setLoading(false)
     })()
@@ -207,7 +217,7 @@ export default function ExamSubjects() {
               return (
                 <tr key={s.id} className="border-b hover:bg-gray-50">
                   <td className="px-4 py-2 text-center"><input type="checkbox" checked={r.included} onChange={(e) => setRow(s.id, { included: e.target.checked })} /></td>
-                  <td className="px-4 py-2">{s.name} <span className="text-xs text-gray-400">({s.code}{s.class_level ? ` · Class ${s.class_level}` : ''})</span>{r.included && sum !== s.full_marks && <span className="block text-xs text-red-600">Components add to {sum}, must be {s.full_marks}</span>}{r.included && passOver && <span className="block text-xs text-red-600">Pass for {passOver === 'written' ? 'Written' : passOver.toUpperCase()} ({r[PASS_KEY[passOver]]}) must be between 0 and its max ({r[passOver]})</span>}</td>
+                  <td className="px-4 py-2">{s.name} <span className="text-xs text-gray-400">({s.code}{s.class_level ? ` · Class ${s.class_level}` : ''})</span>{sectionLabels.has(s.id) && <span className="block text-xs text-amber-700">Only for {sectionLabels.get(s.id)} — set on the Subjects page</span>}{r.included && sum !== s.full_marks && <span className="block text-xs text-red-600">Components add to {sum}, must be {s.full_marks}</span>}{r.included && passOver && <span className="block text-xs text-red-600">Pass for {passOver === 'written' ? 'Written' : passOver.toUpperCase()} ({r[PASS_KEY[passOver]]}) must be between 0 and its max ({r[passOver]})</span>}</td>
                   <td className="px-4 py-2">{s.full_marks}</td>
                   {COMPONENTS.map((c) => (
                     <td key={c} className="px-1 py-2">
