@@ -139,7 +139,6 @@ export default function MarksEntry() {
         cols = cols.filter((c) => allowedIds.has(c.subjectId))
         if (!cols.length) { setError('You are not assigned to any subject in this class. Ask an admin to assign you on the Teachers page.'); setColumns([]); setRows([]); snapshotRef.current = new Map(); setLoading(false); return }
       }
-      setColumns(cols)
       const { data: enr, error: enrErr } = await supabase.from('enrollments')
         .select('id,roll_number,students(full_name,student_code)')
         .eq('academic_year_id', yearId).eq('class_id', classId).eq('section_id', sectionId).order('roll_number')
@@ -158,6 +157,11 @@ export default function MarksEntry() {
         })
         return { enrollmentId: e.id, roll: e.roll_number, name: e.students.full_name, code: e.students.student_code, cells }
       })
+      // Columns and rows land together: setting columns first would
+      // render the old rows against new subject columns (e.g. AGR8
+      // after a section switch), and cells for the new columns do
+      // not exist yet.
+      setColumns(cols)
       setRows(loadedRows)
       snapshotRef.current = buildSnapshot(loadedRows)
       setSaveState('saved'); setAutoError(null); setDirtyInfo({ dirty: 0, invalid: 0 }); retryRef.current = 0
@@ -174,6 +178,10 @@ export default function MarksEntry() {
     setRows((rs) => rs.map((r, j) => j === rowIdx ? { ...r, cells: { ...r.cells, [examSubjectId]: { ...r.cells[examSubjectId], [field]: value } } } : r))
   }
 
+  // Fallback for a column a loaded row has no cell for (can only
+  // happen mid-reload); renders as an empty, missing cell.
+  const EMPTY_CELL: CellMark = { cq: '', mcq: '', practical: '', written: '', absent: false, status: 'missing' }
+
   function cellError(cell: CellMark, col: SubjectCol): string | null {
     if (cell.absent) return null
     for (const c of col.visible) {
@@ -189,7 +197,7 @@ export default function MarksEntry() {
   }
   function studentTotal(row: StudentRow): number | 'AB' {
     if (columns.length && columns.every((c) => row.cells[c.examSubjectId]?.absent)) return 'AB'
-    return columns.reduce((a, c) => { const t = cellTotal(row.cells[c.examSubjectId], c); return a + (t === 'AB' ? 0 : t) }, 0)
+    return columns.reduce((a, c) => { const t = cellTotal(row.cells[c.examSubjectId] ?? EMPTY_CELL, c); return a + (t === 'AB' ? 0 : t) }, 0)
   }
 
   const pendingCells = rows.reduce((a, r) => a + columns.filter((c) => { const s = r.cells[c.examSubjectId]?.status; return s !== 'submitted' && s !== 'approved' }).length, 0)
@@ -289,13 +297,13 @@ export default function MarksEntry() {
   async function submitAll() {
     const bad: string[] = []
     rows.forEach((r) => columns.forEach((c) => {
-      const err = cellError(r.cells[c.examSubjectId], c)
+      const err = cellError(r.cells[c.examSubjectId] ?? EMPTY_CELL, c)
       if (err) bad.push(`${r.name} — ${c.name}: ${err}`)
     }))
     if (bad.length) { setError(`Fix validation errors first: ${bad[0]}`); return }
     const missing: string[] = []
     rows.forEach((r) => columns.forEach((c) => {
-      const cell = r.cells[c.examSubjectId]
+      const cell = r.cells[c.examSubjectId] ?? EMPTY_CELL
       if (!cell.absent && c.visible.every((v) => cell[v] === '')) missing.push(`${r.name} — ${c.name}`)
     }))
     if (missing.length) { setError(`Cannot submit: ${missing.length} mark(s) have no marks entered (missing ≠ absent ≠ zero), e.g. ${missing[0]}. Enter marks or tick AB.`); return }
@@ -307,7 +315,7 @@ export default function MarksEntry() {
     setSaving(true); setError(null)
     try {
       const payload = rows.flatMap((r) => columns.map((c) => {
-        const cell = r.cells[c.examSubjectId]
+        const cell = r.cells[c.examSubjectId] ?? EMPTY_CELL
         return {
           enrollment_id: r.enrollmentId, exam_subject_id: c.examSubjectId,
           cq: cell.absent ? null : cell.cq === '' ? null : Number(cell.cq),
@@ -417,7 +425,7 @@ export default function MarksEntry() {
                   <td className="px-4 py-2 font-medium">{r.roll}</td>
                   <td className="sticky left-0 bg-white px-4 py-2 shadow-[1px_0_0_0_#e5e7eb]">{r.name}<span className="block text-xs text-gray-400">{r.code}</span></td>
                   {columns.map((c, colIdx) => {
-                    const cell = r.cells[c.examSubjectId]
+                    const cell = r.cells[c.examSubjectId] ?? EMPTY_CELL
                     const err = cellError(cell, c)
                     const total = cellTotal(cell, c)
                     // Approved marks are locked for teachers; head teachers
