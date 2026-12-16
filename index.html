@@ -12,6 +12,30 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Boot guard: after a deploy, a cached copy of this shell can point
+      // at a JS bundle that no longer exists, leaving a blank page. If
+      // nothing has rendered after a few seconds (or the bundle fails to
+      // load), reload once with a cache-busting query so the fresh shell
+      // and bundle arrive together. main.tsx clears the flag on boot.
+      (function () {
+        var KEY = 'mosan-boot-retry'
+        function retry() {
+          try {
+            if (sessionStorage.getItem(KEY)) return
+            sessionStorage.setItem(KEY, '1')
+          } catch (e) { return }
+          var u = new URL(location.href)
+          u.searchParams.set('r', Date.now().toString())
+          location.replace(u.toString())
+        }
+        window.__mosanBootRetry = retry
+        setTimeout(function () {
+          var root = document.getElementById('root')
+          if (root && root.childElementCount === 0) retry()
+        }, 6000)
+      })()
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="window.__mosanBootRetry && window.__mosanBootRetry()"></script>
   </body>
 </html>
