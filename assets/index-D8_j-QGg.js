@@ -2213,8 +2213,8 @@ begin
   return jsonb_build_object('published', published_count);
 end;
 $$;
-`,yle=`-- 0021: Agriculture subject for Class 8 Section A; Home Economics
--- scoped to Class 8 Section B.
+`,yle=`-- 0021 (fixed): Agriculture subject for Class 8 Section A; Home
+-- Economics scoped to Class 8 Section B.
 --
 -- The school's setup (confirmed by the admin 2026-12-16): Agriculture
 -- mirrors Home Economics — 50 marks, a required subject, Class 8 only.
@@ -2222,33 +2222,46 @@ $$;
 -- (Section B) keep Home Economics. Both subjects are 50 marks, so
 -- section totals stay comparable for merit ranking.
 --
+-- This replaces the first 0021 file, whose exam lookup required the
+-- exam to be named exactly 'Pre-selection Examination' and stopped
+-- with "Pre-selection Examination not found" on the live database.
+-- This version finds the exam through Home Economics' own Exam
+-- Subjects row (whichever exam HEC is configured in, preferring a
+-- pre-selection-named one), so the exam's exact name no longer
+-- matters. The failed first run wrote nothing (its apply block is
+-- atomic), so running this file is a clean first run.
+--
 -- Run AFTER 0020 (it needs the subject_sections table). This file:
 --   * adds the Agriculture subject (code AGR8, কৃষি শিক্ষা, 50 marks,
 --     Class 8, required) if it does not exist yet;
---   * adds its Pre-selection Exam Subjects row, copying Home
---     Economics' live component maxima and pass marks exactly, so the
---     two subjects mirror each other whatever HEC is set to;
+--   * adds its Exam Subjects row in the same exam Home Economics is
+--     configured in, copying HEC's live component maxima and pass
+--     marks exactly, so the two subjects mirror each other;
 --   * scopes Home Economics to Class 8 Section B and Agriculture to
 --     Class 8 Section A.
 -- It deletes and updates nothing. Safe to run twice (existing rows
 -- are left untouched). Take a backup first as usual.
 --
 -- PART 1 is read-only: run it first and check the output names the
--- right Class 8 sections, the Home Economics row and the
--- Pre-selection exam. PART 2 applies the change and stops with a
--- named error if any lookup is missing.
+-- right Class 8 sections, the Home Economics row, and the exam Home
+-- Economics is configured in. PART 2 applies the change and stops
+-- with a named error if any lookup is missing.
 
 -- ================= PART 1 — DIAGNOSTIC (read-only) =================
-select 'class8 sections' as check_name, s.name as section_name, s.id as section_id
+select 'class8 sections' as check_name, s.name as detail, s.id as row_id
 from sections s join classes c on c.id = s.class_id where c.level = 8
 union all
 select 'home economics subject', s.code || ' full ' || s.full_marks, s.id
 from subjects s where s.code = 'HEC'
 union all
-select 'hec exam config', es.components::text || ' pass ' || es.pass_mark, es.id
+select 'exam with HEC configured', e.name || ' (' || y.name || ') ' || es.components::text || ' pass ' || es.pass_mark, e.id
 from exam_subjects es
 join subjects s on s.id = es.subject_id and s.code = 'HEC'
-join exams e on e.id = es.exam_id and e.name = 'Pre-selection Examination'
+join exams e on e.id = es.exam_id
+join academic_years y on y.id = e.academic_year_id
+union all
+select 'all exams', e.name || ' (' || y.name || ')', e.id
+from exams e join academic_years y on y.id = e.academic_year_id
 union all
 select 'agriculture subject (expect none yet)', s.code, s.id
 from subjects s where s.code = 'AGR8';
@@ -2261,6 +2274,7 @@ declare
   v_hec uuid;
   v_agr uuid;
   v_exam uuid;
+  v_exam_name text;
   v_hec_es record;
 begin
   select s.id into v_sec_a from sections s join classes c on c.id = s.class_id
@@ -2274,13 +2288,26 @@ begin
   select id into v_hec from subjects where code = 'HEC';
   if v_hec is null then raise exception 'Home Economics subject (code HEC) not found — check the Part 1 output'; end if;
 
-  select id into v_exam from exams where name = 'Pre-selection Examination'
-   order by created_at desc limit 1;
-  if v_exam is null then raise exception 'Pre-selection Examination not found — check the Part 1 output'; end if;
+  -- The exam is whichever exam Home Economics is configured in,
+  -- preferring a pre-selection-named exam, then the exam with the
+  -- most subjects configured (the operative one), then the current
+  -- year, then the most recently created. The exact exam name in
+  -- the database does not matter.
+  select e.id, e.name into v_exam, v_exam_name
+  from exam_subjects es
+  join exams e on e.id = es.exam_id
+  join academic_years y on y.id = e.academic_year_id
+  where es.subject_id = v_hec
+  order by (e.name ilike '%pre%selection%') desc,
+           (select count(*) from exam_subjects es2 where es2.exam_id = e.id) desc,
+           y.is_current desc, e.created_at desc
+  limit 1;
+  if v_exam is null then
+    raise exception 'Home Economics is not configured in any exam yet — open Exam Subjects, tick Home Economics for the Pre-selection exam and save, then re-run this file';
+  end if;
 
   select es.components, es.pass_mark, es.pass_marks into v_hec_es
   from exam_subjects es where es.exam_id = v_exam and es.subject_id = v_hec;
-  if not found then raise exception 'Home Economics has no Exam Subjects row for Pre-selection — configure it there first, then re-run'; end if;
 
   insert into subjects (name, name_bn, code, full_marks, class_level, is_optional, combined_code)
   values ('Agriculture', 'কৃষি শিক্ষা', 'AGR8', 50, 8, false, '')
@@ -2296,7 +2323,7 @@ begin
   insert into subject_sections (subject_id, section_id) values (v_agr, v_sec_a)
   on conflict do nothing;
 
-  raise notice 'Agriculture (AGR8) ready for Class 8 Section A; Home Economics scoped to Class 8 Section B.';
+  raise notice 'Agriculture (AGR8) ready for Class 8 Section A in exam "%"; Home Economics scoped to Class 8 Section B.', v_exam_name;
 end $$;
 
 -- ================= PART 3 — CONFIRM (read-only) =================
