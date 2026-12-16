@@ -1,0 +1,88 @@
+# Keeps the Mosan High School Supabase project awake.
+#
+# Supabase pauses Free-plan projects after about 7 days with too little
+# database activity. This workflow makes one real database read a day
+# through the REST API (the same kind of request the app itself makes),
+# which is the activity Supabase counts. It cannot unpause a project:
+# if the project is already paused, restore it first from the
+# Supabase dashboard (open the project, click Restore project).
+#
+# Setup (once):
+#   1. In GitHub: Settings -> Secrets and variables -> Actions ->
+#      New repository secret. Add:
+#        SUPABASE_URL       = https://nunhpjqouvvkmteqpvgh.supabase.co
+#        SUPABASE_ANON_KEY  = the publishable/anon key from
+#                             Supabase -> Project Settings -> API
+#   2. Add this file as .github/workflows/supabase-keepalive.yml
+#   3. Open the Actions tab, pick "Supabase keep-alive", and run it
+#      once with "Run workflow" to confirm it passes.
+#
+# The read below uses school_settings, which already has a public
+# SELECT policy (migration 0008) so the login page can show the
+# school name before sign-in. It reads one row and prints no data.
+
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # Daily at 03:17 UTC (09:17 Asia/Dhaka). Daily, not weekly,
+    # so a missed run still leaves margin inside the 7-day window.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one row from school_settings
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -u
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ]; then
+            echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY secret. Add both under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          url="${SUPABASE_URL%/}/rest/v1/school_settings?select=id&limit=1"
+
+          attempt=1
+          delay=2
+          while [ "${attempt}" -le 3 ]; do
+            status=$(curl -sS -o /tmp/keepalive-body.txt -w "%{http_code}" \
+              -H "apikey: ${SUPABASE_ANON_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+              "${url}" || echo "000")
+            echo "Attempt ${attempt}: HTTP ${status}"
+
+            case "${status}" in
+              200)
+                echo "Supabase is awake. Keep-alive read succeeded."
+                exit 0
+                ;;
+              540)
+                echo "::error::HTTP 540 - the Supabase project is paused. Restore it in the Supabase dashboard (open the project, click Restore project), then run this workflow again. A workflow cannot unpause a project."
+                exit 1
+                ;;
+              401|403)
+                echo "::error::HTTP ${status} - the anon key was rejected. Check SUPABASE_ANON_KEY is the publishable/anon key from Supabase -> Project Settings -> API, and that the public SELECT policy on school_settings (migration 0008) is still in place."
+                exit 1
+                ;;
+              *)
+                if [ "${attempt}" -lt 3 ]; then
+                  echo "Retrying in ${delay}s..."
+                  sleep "${delay}"
+                  delay=$((delay * 2))
+                fi
+                ;;
+            esac
+            attempt=$((attempt + 1))
+          done
+
+          echo "::error::Keep-alive failed after 3 attempts (last HTTP status: ${status}). If the project was paused, restore it from the Supabase dashboard first."
+          exit 1
