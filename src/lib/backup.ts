@@ -49,14 +49,16 @@ const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0021_agriculture_subject.sql', sql: m0021 },
 ]
 
-/** Tables in foreign-key-safe restore order (parents before children). */
-const TABLES: { name: string; exclude?: string[] }[] = [
+/** Tables in foreign-key-safe restore order (parents before children).
+ *  orderBy defaults to ['id']; subject_sections has a composite
+ *  primary key and no id column, so it orders by its key columns. */
+export const TABLES: { name: string; exclude?: string[]; orderBy?: string[] }[] = [
   { name: 'academic_years' },
   { name: 'classes' },
   { name: 'sections' },
   { name: 'groups' },
   { name: 'subjects' },
-  { name: 'subject_sections' },
+  { name: 'subject_sections', orderBy: ['subject_id', 'section_id'] },
   { name: 'exams' },
   { name: 'exam_subjects' },
   { name: 'students' },
@@ -76,11 +78,13 @@ const TABLES: { name: string; exclude?: string[] }[] = [
 
 type Row = Record<string, unknown>
 
-async function fetchAll(table: string): Promise<Row[]> {
+async function fetchAll(table: string, orderBy: string[] = ['id']): Promise<Row[]> {
   const rows: Row[] = []
   const pageSize = 1000
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase.from(table).select('*').order('id').range(from, from + pageSize - 1)
+    let query = supabase.from(table).select('*')
+    for (const col of orderBy) query = query.order(col)
+    const { data, error } = await query.range(from, from + pageSize - 1)
     if (error) throw new Error(`Could not read ${table}: ${error.message}`)
     rows.push(...((data ?? []) as Row[]))
     if (!data || data.length < pageSize) break
@@ -201,7 +205,7 @@ export async function buildBackup(onProgress: (msg: string) => void): Promise<Ba
 
   for (const t of TABLES) {
     onProgress(`Reading ${t.name}…`)
-    const rows = await fetchAll(t.name)
+    const rows = await fetchAll(t.name, t.orderBy)
     counts[t.name] = rows.length
     files.push({ name: `data/${t.name}.json`, data: encoder.encode(JSON.stringify(rows, null, 1)) })
     sqlParts.push(rowsToInsertSql(t.name, rows, t.exclude ?? []))
