@@ -45,10 +45,26 @@ export function cardZipFileName(examName: string, examYear: string | undefined, 
  */
 export async function elementToPdfBytes(el: HTMLElement): Promise<Uint8Array> {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
-  const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false })
+  // Capture at the PRINT layout, not the screen layout: A4 printable
+  // width (210mm - 2x8mm page margins = 194mm = 733px) with the print
+  // padding (24px sides, 8px top/bottom). Capturing the screen layout
+  // made the table wider, subject names stopped wrapping, and rows
+  // flattened compared with the printed card.
+  const canvas = await html2canvas(el, {
+    scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
+    windowWidth: 733,
+    onclone: (_doc, cloned) => {
+      cloned.style.width = '733px'
+      cloned.style.maxWidth = '733px'
+      cloned.style.padding = '8px 24px'
+      cloned.style.margin = '0'
+      cloned.style.boxShadow = 'none'
+      cloned.style.borderRadius = '0'
+    },
+  })
   const img = canvas.toDataURL('image/jpeg', 0.92)
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
-  const pageW = 210, pageH = 297, margin = 10
+  const pageW = 210, pageH = 297, margin = 8 // matches the @page print margin
   const imgW = pageW - margin * 2
   const imgH = (canvas.height / canvas.width) * imgW
   // The card is designed to fit one A4 page; if a taller card ever
