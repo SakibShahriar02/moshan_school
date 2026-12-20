@@ -19,7 +19,7 @@ export default function ReportCard() {
   const [examId, setExamId] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
   const [format, setFormat] = useState<'english' | 'bengali'>('bengali')
-  const [subjects, setSubjects] = useState<{ subject_id: string; obtained: number | null; grade: string | null; point: number | null; subjects: { name: string; name_bn?: string | null; combined_code?: string | null; combined_name?: string | null; combined_name_bn?: string | null } }[]>([])
+  const [subjects, setSubjects] = useState<{ subject_id: string; obtained: number | null; grade: string | null; point: number | null; subjects: { name: string; name_bn?: string | null; code?: string | null; combined_code?: string | null; combined_name?: string | null; combined_name_bn?: string | null } }[]>([])
   const [marksBySubject, setMarksBySubject] = useState<Record<string, { cq: number | null; mcq: number | null; practical: number | null; written: number | null }>>({})
   // Papers of the chosen exam (for expanding a combined subject into its
   // paper rows on the Bengali card).
@@ -100,7 +100,7 @@ export default function ReportCard() {
       const ids: string[] = []
       examSubjectIds.forEach((es) => { byId[es.id] = es.subject_id; ids.push(es.id) })
       const [subjRes, marksRes] = await Promise.all([
-        supabase.from('result_subjects').select('subject_id,obtained,grade,point,subjects(name,name_bn,combined_code,combined_name,combined_name_bn)').eq('result_id', selected),
+        supabase.from('result_subjects').select('subject_id,obtained,grade,point,subjects(name,name_bn,code,combined_code,combined_name,combined_name_bn)').eq('result_id', selected),
         supabase.from('marks').select('exam_subject_id,cq,mcq,practical,written')
           .eq('enrollment_id', chosenResult.enrollment_id).in('exam_subject_id', ids),
       ])
@@ -129,7 +129,7 @@ export default function ReportCard() {
 
   type SubjectRow = typeof subjects[number]
   type MarksMap = typeof marksBySubject
-  const buildRows = (subjectList: SubjectRow[], marksMap: MarksMap): BengaliSubjectRow[] => subjectList.map((s) => {
+  const buildRows = (subjectList: SubjectRow[], marksMap: MarksMap): BengaliSubjectRow[] => [...subjectList].sort((a, b) => (a.subjects.code ?? '').localeCompare(b.subjects.code ?? '')).map((s) => {
     const groupCode = s.subjects.combined_code
     if (groupCode) {
       // Combined subject: one row per paper, each with its own component
@@ -237,7 +237,7 @@ export default function ReportCard() {
         }
       }
       const [allSubjects, allMarks] = await Promise.all([
-        pageAll((from, to) => supabase.from('result_subjects').select('result_id,subject_id,obtained,grade,point,subjects(name,name_bn,combined_code,combined_name,combined_name_bn)').in('result_id', resultIds).order('result_id').order('subject_id').range(from, to) as never),
+        pageAll((from, to) => supabase.from('result_subjects').select('result_id,subject_id,obtained,grade,point,subjects(name,name_bn,code,combined_code,combined_name,combined_name_bn)').in('result_id', resultIds).order('result_id').order('subject_id').range(from, to) as never),
         pageAll((from, to) => supabase.from('marks').select('enrollment_id,exam_subject_id,cq,mcq,practical,written').in('enrollment_id', enrollmentIds).in('exam_subject_id', examSubjectIds.map((es) => es.id)).order('enrollment_id').order('exam_subject_id').range(from, to) as never),
       ])
       const subjectIdOf: Record<string, string> = {}
@@ -422,7 +422,6 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
-  <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p>
 </div>
     )
   }
