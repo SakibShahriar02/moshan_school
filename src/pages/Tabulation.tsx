@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, Select, Empty, Loading, Badge } from '../components/ui'
 import { exportTabulation, type TabulationRow } from '../lib/excel'
+import { loadTabulationRows } from '../lib/tabulation'
 
 export default function Tabulation() {
   const schoolName = useSchoolName()
@@ -22,25 +23,20 @@ export default function Tabulation() {
   async function load() {
     if (!examId || !classId) { setError('Select exam and class.'); return }
     setLoading(true); setError(null)
-    const { data, error: err } = await supabase.from('results')
-      .select('total_marks,gpa,grade,status,passed,merit_position,enrollments!inner(roll_number,class_id,students(full_name,student_code),groups(name))')
-      .eq('exam_id', examId).eq('enrollments.class_id', classId)
-    if (err) { setError(err.message); setLoading(false); return }
-    const mapped: TabulationRow[] = ((data ?? []) as unknown as { total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; groups: { name: string } } }[])
-      .map((r) => ({
-        roll: r.enrollments.roll_number, name: r.enrollments.students.full_name,
-        studentCode: r.enrollments.students.student_code, group: r.enrollments.groups?.name ?? '',
-        subjects: [], total: r.total_marks, gpa: r.gpa, merit: r.merit_position,
-        status: r.passed ? 'Pass' : 'Fail',
-      })).sort((a, b) => a.roll - b.roll)
-    setRows(mapped); setLoading(false)
+    try {
+      setRows(await loadTabulationRows(examId, classId))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load tabulation')
+    } finally { setLoading(false) }
   }
+
+  const subjects = rows[0]?.subjects.map((s) => s.name) ?? []
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy-700">Tabulation Sheets</h1>
       <Card>
-        <CardHeader title="Class-wise Tabulation" sub="Subject-wise marks are joined from result_subjects once results are published; totals, GPA, merit and pass/fail come from the results table." />
+        <CardHeader title="Class-wise Tabulation" sub="Subject-wise marks are joined from result_subjects once results are published; totals, GPA, merit and pass/fail come from the results table. A subject a section does not take (Agriculture for Section A, Home Economics for Section B) stays blank for the other section." />
         <div className="flex flex-wrap gap-3 p-5">
           <Select value={examId} onChange={(e) => setExamId(e.target.value)}><option value="">Exam…</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
           <Select value={classId} onChange={(e) => setClassId(e.target.value)}><option value="">Class…</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
@@ -53,12 +49,16 @@ export default function Tabulation() {
         <CardHeader title={`Tabulation (${rows.length})`} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty text="No published results for this exam/class yet." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Roll</th><th className="px-5 py-3">Student</th><th className="px-5 py-3">Group</th><th className="px-5 py-3">Total</th><th className="px-5 py-3">GPA</th><th className="px-5 py-3">Merit</th><th className="px-5 py-3">Result</th><th className="px-5 py-3">Status</th></tr></thead>
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Roll</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Student</th><th className="px-5 py-3">Group</th>{subjects.map((s) => <th key={s} className="px-5 py-3">{s}</th>)}<th className="px-5 py-3">Total</th><th className="px-5 py-3">GPA</th><th className="px-5 py-3">Merit</th><th className="px-5 py-3">Result</th><th className="px-5 py-3">Status</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.studentCode} className="border-b hover:bg-gray-50">
                 <td className="px-5 py-3">{r.roll}</td>
+                <td className="px-5 py-3">{r.section}</td>
                 <td className="px-5 py-3">{r.name}<span className="block text-xs text-gray-400">{r.studentCode}</span></td>
                 <td className="px-5 py-3">{r.group}</td>
+                {r.subjects.map((s) => (
+                  <td key={s.name} className="px-5 py-3">{s.absent ? 'AB' : s.obtained ?? '—'}{s.grade ? <span className="block text-xs text-gray-400">{s.grade}</span> : null}</td>
+                ))}
                 <td className="px-5 py-3">{r.total}</td>
                 <td className="px-5 py-3">{r.gpa?.toFixed(2) ?? '—'}</td>
                 <td className="px-5 py-3">{r.merit ?? '—'}</td>

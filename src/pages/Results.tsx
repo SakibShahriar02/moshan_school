@@ -8,7 +8,7 @@ const FLOW = ['draft', 'submitted', 'approved', 'published', 'locked'] as const
 export default function Results() {
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
   const [examId, setExamId] = useState('')
-  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string } } }[]>([])
+  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string }; sections: { name: string } } }[]>([])
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -21,15 +21,34 @@ export default function Results() {
   async function load() {
     if (!examId) return
     setLoading(true)
-    const { data, error: err } = await supabase.from('results')
-      .select('id,total_marks,gpa,grade,status,passed,merit_position,enrollments(roll_number,students(full_name,student_code))')
-      .eq('exam_id', examId).order('merit_position', { ascending: true, nullsFirst: false })
-    if (err) setError(err.message); else setResults((data ?? []) as never)
+    // Page through: an unpaged select silently stops at 1000 rows, which
+    // would hide the unranked tail of a whole-school exam and present the
+    // truncated count as the total.
+    const all: unknown[] = []
+    let err: { message: string } | null = null
+    for (let from = 0; ; from += 1000) {
+      const { data, error: pageErr } = await supabase.from('results')
+        .select('id,total_marks,gpa,grade,status,passed,merit_position,enrollments(roll_number,students(full_name,student_code),classes(name),sections(name))')
+        .eq('exam_id', examId)
+        .order('merit_position', { ascending: true, nullsFirst: false })
+        .order('total_marks', { ascending: false })
+        .order('id')
+        .range(from, from + 999)
+      if (pageErr) { err = pageErr; break }
+      all.push(...(data ?? []))
+      if (!data || data.length < 1000) break
+    }
+    if (err) setError(err.message); else { setError(null); setResults(all as never) }
     setLoading(false)
   }
   useEffect(() => { load() }, [examId])
 
   async function advance(id: string, next: string) {
+    // Publishing is the server RPC's job (it recomputes totals, GPA and
+    // merit and rewrites subject rows). A bare status update to
+    // 'published' would re-publish stale values after an unlock, so it
+    // is refused here as well as hidden in the table below.
+    if (next === 'published') { setError('Use Calculate & Publish to publish — it recomputes totals, GPA and merit on the server.'); return }
     setBusy(true); setError(null)
     const { error: err } = await supabase.from('results').update({ status: next }).eq('id', id)
     if (err) setError(err.message)
@@ -38,7 +57,7 @@ export default function Results() {
   }
   async function publish() {
     if (!examId) return
-    if (!confirm('Publish results? The server will verify every required mark is complete, compute GPA server-side, rank merit positions and lock the results. Incomplete results will block publishing.')) return
+    if (!confirm('Publish results? The server will verify every required mark is complete, compute GPA server-side and rank merit positions. Incomplete results will block publishing.')) return
     setBusy(true); setError(null); setMessage(null)
     try {
       const data = await callPublishResults(examId)
@@ -56,14 +75,19 @@ export default function Results() {
   async function unlock(id: string) {
     if (!confirm('Unlock this published result for correction? The unlock is recorded in the audit log.')) return
     setBusy(true)
-    const { error: err } = await supabase.from('results').update({ status: 'approved' }).eq('id', id)
+    // Clear the merit rank with the unlock: an unpublished result under
+    // correction must not keep showing its old rank anywhere.
+    const { error: err } = await supabase.from('results').update({ status: 'approved', merit_position: null }).eq('id', id)
     if (err) setError(err.message); else await load()
     setBusy(false)
   }
 
   const nextOf = (s: string) => {
     const i = FLOW.indexOf(s as (typeof FLOW)[number])
-    return i >= 0 && i < FLOW.length - 1 ? FLOW[i + 1] : null
+    const next = i >= 0 && i < FLOW.length - 1 ? FLOW[i + 1] : null
+    // 'published' is reachable only through Calculate & Publish (the
+    // server RPC), never through a bare status move.
+    return next === 'published' ? null : next
   }
 
   return (
@@ -90,10 +114,13 @@ export default function Results() {
         <CardHeader title={`Results (${results.length})`} />
         {loading ? <Loading /> : results.length === 0 ? <Empty text="No results for this exam yet. Publish from above once all marks are submitted." /> : (
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Merit</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3">Student</th><th className="px-5 py-3">Total</th><th className="px-5 py-3">GPA</th><th className="px-5 py-3">Grade</th><th className="px-5 py-3">Result</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+            <thead><tr className="border-b bg-gray-50 text-left text-gray-500"><th className="px-5 py-3">Merit</th><th className="px-5 py-3">Class</th><th className="px-5 py-3">Section</th><th className="px-5 py-3">Roll</th><th className="px-5 py-3">Student</th><th className="px-5 py-3">Total</th><th className="px-5 py-3">GPA</th><th className="px-5 py-3">Grade</th><th className="px-5 py-3">Result</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
             <tbody>{results.map((r) => (
               <tr key={r.id} className="border-b hover:bg-gray-50">
+                {/* Merit ranks everyone (0023): passed first, then failed. */}
                 <td className="px-5 py-3">{r.merit_position ?? '—'}</td>
+                <td className="px-5 py-3">{r.enrollments.classes.name}</td>
+                <td className="px-5 py-3">{r.enrollments.sections.name}</td>
                 <td className="px-5 py-3">{r.enrollments.roll_number}</td>
                 <td className="px-5 py-3">{r.enrollments.students.full_name}<span className="block text-xs text-gray-400">{r.enrollments.students.student_code}</span></td>
                 <td className="px-5 py-3">{r.total_marks}</td>

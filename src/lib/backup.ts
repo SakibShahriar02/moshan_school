@@ -23,6 +23,7 @@ import m0018 from '../backup/migrations/0018_combined_pass_mark.sql?raw'
 import m0019 from '../backup/migrations/0019_optional_component_pass.sql?raw'
 import m0020 from '../backup/migrations/0020_subject_sections.sql?raw'
 import m0021 from '../backup/migrations/0021_agriculture_subject.sql?raw'
+import m0023 from '../backup/migrations/0023_merit_for_failed.sql?raw'
 
 const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0001_init.sql', sql: m0001 },
@@ -47,6 +48,7 @@ const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0019_optional_component_pass.sql', sql: m0019 },
   { name: '0020_subject_sections.sql', sql: m0020 },
   { name: '0021_agriculture_subject.sql', sql: m0021 },
+  { name: '0023_merit_for_failed.sql', sql: m0023 },
 ]
 
 /** Tables in foreign-key-safe restore order (parents before children).
@@ -146,7 +148,8 @@ Use when the project still exists but data was lost or damaged.
 3. For a clean replace instead of a merge, first clear the data tables
    (this deletes current data — only do it when you are sure):
      truncate result_subjects, results, marks, teacher_assignments,
-       student_subjects, subject_assignments, enrollments, exam_subjects,
+       student_subjects, subject_assignments, subject_sections,
+       enrollments, exam_subjects,
        exams, students, subjects, sections, classes, groups,
        academic_years, grading_scales, school_settings, audit_logs
        restart identity cascade;
@@ -156,10 +159,21 @@ Use when the project still exists but data was lost or damaged.
 RESTORE PATH B — NEW SUPABASE PROJECT (full rebuild)
 1. Create a new Supabase project.
 2. SQL Editor: run the schema migrations in filename order, EXCEPT skip
-   these three (they seed sample data that this backup already contains):
+   these four:
      0009b_class8_subjects.sql, 0010_reset_academic_data.sql,
      0013_preselection_exam.sql
+       (they seed sample data that this backup already contains)
+     0021_agriculture_subject.sql
+       (it looks up the live Class 8 sections, Home Economics and its
+       exam, which do not exist yet on a fresh project — it stops with
+       "Class 8 Section A not found". The Agriculture subject, its exam
+       row and both section scopes arrive with restore-data.sql in
+       step 3. Verified on a local rebuild, 2026-12-20.)
 3. Run restore-data.sql.
+3b. Optional confirmation: run 0021_agriculture_subject.sql now. After
+   the restore it succeeds and changes nothing (every row it would add
+   already exists); its Part 3 output should show AGR8 -> A and
+   HEC -> B for Class 8.
 4. Recreate sign-in accounts: Authentication -> Add user for the admin
    and each teacher (emails are in data/profiles.json), with new
    passwords. New accounts get new internal IDs. If an ID differs from

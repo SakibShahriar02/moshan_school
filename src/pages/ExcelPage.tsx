@@ -5,6 +5,7 @@ import { Card, CardHeader, Btn, BtnGhost, Select, Input, Empty, Loading } from '
 import { exportTabulation, exportMeritList, exportStudentDB, exportSubjectMarks, readXlsxFile, parseStudentRows, parseWideMarksRows, parseRollRows, type ImportError, type TabulationRow, type MarksSubjectConfig } from '../lib/excel'
 import { insertRow, updateRow, fetchTable } from '../lib/api'
 import { restrictionsBySubject, subjectAppliesToSection } from '../lib/subjectSections'
+import { loadTabulationRows } from '../lib/tabulation'
 
 export default function ExcelPage() {
   const schoolName = useSchoolName()
@@ -37,13 +38,9 @@ export default function ExcelPage() {
   }, [])
 
   async function loadTabulation(): Promise<TabulationRow[]> {
-    const { data, error: err } = await supabase.from('results')
-      .select('total_marks,gpa,grade,status,passed,merit_position,enrollments!inner(roll_number,class_id,students(full_name,student_code),groups(name))')
-      .eq('exam_id', examId).eq('enrollments.class_id', classId)
-    if (err) throw err
-    return ((data ?? []) as unknown as { total_marks: number; gpa: number; merit_position: number | null; passed: boolean; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; groups: { name: string } } }[])
-      .map((r) => ({ roll: r.enrollments.roll_number, name: r.enrollments.students.full_name, studentCode: r.enrollments.students.student_code, group: r.enrollments.groups?.name ?? '', subjects: [], total: r.total_marks, gpa: r.gpa, merit: r.merit_position, status: r.passed ? 'Pass' : 'Fail' }))
-      .sort((a, b) => a.roll - b.roll)
+    // Subject-wise marks joined from result_subjects (shared with the
+    // Tabulation page, so every export shows the same sheet).
+    return loadTabulationRows(examId, classId)
   }
 
   async function runExport(kind: string) {
@@ -52,9 +49,32 @@ export default function ExcelPage() {
       const examName = exams.find((x) => x.id === examId)?.name ?? ''
       const className = classes.find((c) => c.id === classId)?.name ?? ''
       if (kind === 'students') {
-        const { data, error: err } = await supabase.from('students').select('student_code,full_name,gender,guardian_name,guardian_phone').order('student_code')
-        if (err) throw err
-        await exportStudentDB((data ?? []) as Record<string, unknown>[], 'student-database.xlsx')
+        // Paged (an unpaged select silently stops at 1000 students) and
+        // joined with the current year's enrolment, so the database
+        // export actually says which class/section/roll each student is in.
+        type StudentRow = { id: string; student_code: string; full_name: string; gender: string | null; guardian_name: string | null; guardian_phone: string | null }
+        const students: StudentRow[] = []
+        for (let from = 0; ; from += 1000) {
+          const { data, error: err } = await supabase.from('students').select('id,student_code,full_name,gender,guardian_name,guardian_phone').order('student_code').range(from, from + 999)
+          if (err) throw err
+          students.push(...((data ?? []) as StudentRow[]))
+          if (!data || data.length < 1000) break
+        }
+        const currentYear = years.find((y) => y.is_current)
+        const enrolByStudent = new Map<string, { class: string; section: string; group: string; roll: number }>()
+        if (currentYear) {
+          type EnrRow = { student_id: string; roll_number: number; classes: { name: string }; sections: { name: string }; groups: { name: string } }
+          for (let from = 0; ; from += 1000) {
+            const { data, error: err } = await supabase.from('enrollments').select('student_id,roll_number,classes(name),sections(name),groups(name)').eq('academic_year_id', currentYear.id).order('student_id').range(from, from + 999)
+            if (err) throw err
+            ;((data ?? []) as unknown as EnrRow[]).forEach((e) => enrolByStudent.set(e.student_id, { class: e.classes.name, section: e.sections.name, group: e.groups.name, roll: e.roll_number }))
+            if (!data || data.length < 1000) break
+          }
+        }
+        await exportStudentDB(students.map((s) => {
+          const enr = enrolByStudent.get(s.id)
+          return { student_code: s.student_code, full_name: s.full_name, gender: s.gender ?? '', class: enr?.class ?? '', section: enr?.section ?? '', group: enr?.group ?? '', roll: enr?.roll ?? '', guardian_name: s.guardian_name ?? '', guardian_phone: s.guardian_phone ?? '' }
+        }), 'student-database.xlsx')
       } else {
         if (!examId || !classId) { setError('Select exam and class for result exports.'); setBusy(false); return }
         const rows = await loadTabulation()
@@ -63,7 +83,7 @@ export default function ExcelPage() {
         if (kind === 'merit') await exportMeritList(rows, schoolName, meta, 'merit-list.xlsx')
         if (kind === 'passed') await exportTabulation(rows.filter((r) => r.status === 'Pass'), schoolName, `${meta} — Passed`, 'passed-students.xlsx')
         if (kind === 'failed') await exportTabulation(rows.filter((r) => r.status === 'Fail'), schoolName, `${meta} — Failed`, 'failed-students.xlsx')
-        if (kind === 'full') await exportTabulation(rows, schoolName, `${meta} — Full Results`, 'full-results.xlsx')
+        if (kind === 'full') await exportTabulation(rows, schoolName, `${meta} — Full Results`, 'full-class-results.xlsx')
       }
       setMessage('Export downloaded.')
     } catch (err) { setError(err instanceof Error ? err.message : 'Export failed') }
@@ -77,6 +97,21 @@ export default function ExcelPage() {
       setPreview(data.slice(0, 10))
       if (importKind === 'students') {
         const { valid, errors } = parseStudentRows(data)
+        // Pre-check against students already in the database: one
+        // pre-existing code must surface here as a preview error, not
+        // abort the commit half-way (after earlier rows already saved).
+        if (valid.length) {
+          const existing = new Set<string>()
+          for (let from = 0; ; from += 1000) {
+            const { data: exData, error: exErr } = await supabase.from('students').select('student_code').order('student_code').range(from, from + 999)
+            if (exErr) throw exErr
+            ;((exData ?? []) as { student_code: string }[]).forEach((s) => existing.add(s.student_code.toUpperCase()))
+            if (!exData || exData.length < 1000) break
+          }
+          valid.forEach((v) => {
+            if (existing.has(v.student_code)) errors.push({ row: 0, field: 'student_code', message: `"${v.student_code}" already exists in the student database — remove it from the file (use Update rolls to change rolls)` })
+          })
+        }
         setImportErrors(errors)
         setMessage(`${valid.length} valid student row(s), ${errors.length} error(s). Review below, then Commit.`)
         ;(window as unknown as { __pendingStudents?: unknown }).__pendingStudents = valid
@@ -139,8 +174,12 @@ export default function ExcelPage() {
         const bands = [...new Set(esRows.map((x) => x.subjects.class_level ?? 0))].filter((l) => l > 0 && l <= level)
         const band = bands.length ? Math.max(...bands) : 0
         // Section-scoped subjects (0020): only subjects that belong to
-        // the chosen section are imported for it.
-        const { data: ssRows } = await supabase.from('subject_sections').select('subject_id,section_id')
+        // the chosen section are imported for it. If this read fails,
+        // stop: an empty restriction map means "every subject applies
+        // to every section", which would silently accept the other
+        // section's subject (Home Economics for Section A) as approved.
+        const { data: ssRows, error: ssErr } = await supabase.from('subject_sections').select('subject_id,section_id')
+        if (ssErr) throw new Error(`Could not read subject sections, so section-scoped subjects cannot be checked: ${ssErr.message}`)
         const restrictions = restrictionsBySubject(ssRows ?? [])
         const configs: MarksSubjectConfig[] = esRows
           .filter((x) => (x.subjects.class_level ?? 0) === band && x.subjects.code && subjectAppliesToSection(restrictions, x.subject_id, importSectionId))
@@ -199,13 +238,20 @@ export default function ExcelPage() {
       let enrolled = 0
       const issues: string[] = []
       for (const s of pending) {
-        const created = await insertRow('students', { student_code: s.student_code, full_name: s.name, gender: s.gender ?? null }) as { id: string }
+        let created: { id: string }
+        try {
+          created = await insertRow('students', { student_code: s.student_code, full_name: s.name, gender: s.gender ?? null, date_of_birth: (s as { date_of_birth?: string }).date_of_birth ?? null }) as { id: string }
+        } catch {
+          // One bad row must not abort the rest of the file.
+          issues.push(`${s.student_code}: could not be added — the code may already exist; skipped`)
+          continue
+        }
         if (!importYearId) continue
         const cls = findClass(s.class_name)
         if (!cls) { issues.push(`${s.student_code}: class "${s.class_name}" not found — student added, not enrolled`); continue }
-        const sec = secs.find((x) => x.class_id === cls.id && x.name.toUpperCase() === (s.section || 'A').toUpperCase())
+        const sec = secs.find((x) => x.class_id === cls.id && x.name.toUpperCase() === s.section.toUpperCase())
         if (!sec) { issues.push(`${s.student_code}: section "${s.section}" not found for ${cls.name} — student added, not enrolled`); continue }
-        const grp = grps.find((x) => x.name.toLowerCase() === (s.group || 'General').toLowerCase()) ?? grps.find((x) => x.name === 'General')
+        const grp = grps.find((x) => x.name.toLowerCase() === (s.group || 'General').toLowerCase())
         if (!grp) { issues.push(`${s.student_code}: group "${s.group}" not found — student added, not enrolled`); continue }
         try {
           await insertRow('enrollments', { student_id: created.id, academic_year_id: importYearId, class_id: cls.id, section_id: sec.id, group_id: grp.id, roll_number: s.roll })
@@ -215,6 +261,7 @@ export default function ExcelPage() {
       const yearName = years.find((y) => y.id === importYearId)?.name ?? ''
       setMessage(`Committed ${pending.length} student(s)${importYearId ? `, ${enrolled} enrolled for ${yearName}` : ' (no academic year chosen, so none enrolled)'}.${issues.length ? ` Issues: ${issues.slice(0, 5).join('; ')}${issues.length > 5 ? ` (+${issues.length - 5} more)` : ''}` : ''}`)
       setPreview([]); setImportErrors([])
+      ;(window as unknown as { __pendingStudents?: unknown }).__pendingStudents = []
     } catch (err) { setError(err instanceof Error ? err.message : 'Commit failed — a student code may already exist.') }
     finally { setBusy(false) }
   }
@@ -278,10 +325,10 @@ export default function ExcelPage() {
         <div className="flex flex-wrap gap-2 px-5 pb-5">
           {[
             ['tabulation', 'Class-wise Tabulation'], ['merit', 'Merit List'], ['passed', 'Passed Students'],
-            ['failed', 'Failed Students'], ['full', 'Full School Results'], ['students', 'Student Database'],
+            ['failed', 'Failed Students'], ['full', 'Full Class Results'], ['students', 'Student Database'],
           ].map(([k, label]) => <BtnGhost key={k} disabled={busy} onClick={() => runExport(k)}>{label}</BtnGhost>)}
         </div>
-        <p className="px-5 pb-4 text-xs text-gray-500">Group-wise tabulation, subject-wise marks and individual marksheets use the same exporters (see Tabulation / Report Card pages and exportSubjectMarks / exportMarksheet in src/lib/excel.ts).</p>
+        <p className="px-5 pb-4 text-xs text-gray-500">Result exports cover the selected exam and class (both sections, with a Section column). Subject-wise marks are in the tabulation sheet; individual marksheets are the report cards on the Report Card page.</p>
         {message && <p className="px-5 pb-4 text-sm text-emerald-700">{message}</p>}
         {error && <p className="px-5 pb-4 text-sm text-red-600">{error}</p>}
       </Card>

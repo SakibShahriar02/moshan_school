@@ -3,6 +3,9 @@ import { isValidStudentCode } from './validation'
 
 export interface TabulationRow {
   roll: number; name: string; studentCode: string; group: string
+  // Section name (e.g. 'A'). Rolls restart at 1 in every section, so a
+  // class tabulation needs the section to tell two roll-1 students apart.
+  section: string
   subjects: { name: string; obtained: number | null; grade: string; absent: boolean }[]
   total: number; gpa: number | null; merit: number | null; status: string
 }
@@ -28,22 +31,52 @@ async function download(wb: ExcelJS.Workbook, filename: string) {
   URL.revokeObjectURL(a.href)
 }
 
+/**
+ * The tabulation sheet as a plain matrix (header row first), so the
+ * export shape can be unit-tested without a browser download.
+ * Subject columns are the union of every row's subjects, matched by
+ * name: sections do not all take the same subjects (Agriculture for
+ * Section A, Home Economics for Section B), so a subject a student
+ * does not take stays blank instead of shifting into another column.
+ */
+export function tabulationMatrix(rows: TabulationRow[]): (string | number)[][] {
+  const subjects: string[] = []
+  rows.forEach((r) => r.subjects.forEach((s) => { if (!subjects.includes(s.name)) subjects.push(s.name) }))
+  const header = ['Roll', 'Section', 'Student ID', 'Name', 'Group', ...subjects.flatMap((s) => [s, `${s} Grade`]), 'Total', 'GPA', 'Merit', 'Result']
+  const body = rows.map((r) => {
+    const byName = new Map(r.subjects.map((s) => [s.name, s]))
+    return [r.roll, r.section, r.studentCode, r.name, r.group,
+      ...subjects.flatMap((name) => {
+        const s = byName.get(name)
+        if (!s) return ['', '']
+        return [s.absent ? 'AB' : s.obtained ?? '', s.grade]
+      }),
+      r.total, r.gpa ?? '', r.merit ?? '', r.status]
+  })
+  return [header, ...body]
+}
+
 export async function exportTabulation(rows: TabulationRow[], school: string, meta: string, filename: string) {
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Tabulation')
-  const subjects = rows[0]?.subjects.map((s) => s.name) ?? []
   titleBlock(ws, school, 'Tabulation Sheet', meta)
-  const header = ['Roll', 'Student ID', 'Name', 'Group', ...subjects.flatMap((s) => [s, `${s} Grade`]), 'Total', 'GPA', 'Merit', 'Result']
-  const hr = ws.addRow([]); ws.addRow(header); styleHeader(ws.getRow(5))
-  void hr
-  rows.forEach((r) => {
-    ws.addRow([r.roll, r.studentCode, r.name, r.group,
-      ...r.subjects.flatMap((s) => [s.absent ? 'AB' : s.obtained ?? '', s.grade]),
-      r.total, r.gpa ?? '', r.merit ?? '', r.status])
-  })
+  const matrix = tabulationMatrix(rows)
+  ws.addRow([])
+  matrix.forEach((row) => ws.addRow(row))
+  styleHeader(ws.getRow(5))
   ws.columns.forEach((c) => { c.width = 14 })
-  ws.getColumn(3).width = 24
+  ws.getColumn(4).width = 24
   await download(wb, filename)
+}
+
+/** The merit list as a plain matrix (header row first), unit-testable
+ *  like tabulationMatrix. Section is included: rolls restart at 1 in
+ *  every section, so Roll alone cannot identify a student. */
+export function meritMatrix(rows: TabulationRow[]): (string | number)[][] {
+  const header = ['Merit', 'Roll', 'Section', 'Student ID', 'Name', 'Group', 'Total', 'GPA', 'Result']
+  const body = rows.filter((r) => r.merit !== null).sort((a, b) => (a.merit ?? 0) - (b.merit ?? 0))
+    .map((r) => [r.merit ?? '', r.roll, r.section, r.studentCode, r.name, r.group, r.total, r.gpa ?? '', r.status])
+  return [header, ...body]
 }
 
 export async function exportMeritList(rows: TabulationRow[], school: string, meta: string, filename: string) {
@@ -51,11 +84,10 @@ export async function exportMeritList(rows: TabulationRow[], school: string, met
   const ws = wb.addWorksheet('Merit List')
   titleBlock(ws, school, 'Merit List', meta)
   ws.addRow([])
-  const hr = ws.addRow(['Merit', 'Roll', 'Student ID', 'Name', 'Group', 'Total', 'GPA', 'Result'])
-  styleHeader(hr)
-  rows.filter((r) => r.merit !== null).sort((a, b) => (a.merit ?? 0) - (b.merit ?? 0))
-    .forEach((r) => ws.addRow([r.merit, r.roll, r.studentCode, r.name, r.group, r.total, r.gpa ?? '', r.status]))
-  ws.columns.forEach((c) => { c.width = 16 }); ws.getColumn(4).width = 26
+  const matrix = meritMatrix(rows)
+  matrix.forEach((row) => ws.addRow(row))
+  styleHeader(ws.getRow(5))
+  ws.columns.forEach((c) => { c.width = 16 }); ws.getColumn(5).width = 26
   await download(wb, filename)
 }
 
@@ -89,7 +121,7 @@ export async function exportMarksheet(row: TabulationRow, school: string, meta: 
   const wb = new ExcelJS.Workbook()
   const ws = wb.addWorksheet('Marksheet')
   titleBlock(ws, school, 'Individual Marksheet', meta)
-  ws.addRow([]); ws.addRow(['Student', row.name]); ws.addRow(['Student ID', row.studentCode]); ws.addRow(['Roll', row.roll])
+  ws.addRow([]); ws.addRow(['Student', row.name]); ws.addRow(['Student ID', row.studentCode]); ws.addRow(['Section', row.section]); ws.addRow(['Roll', row.roll]); ws.addRow(['Group', row.group])
   ws.addRow([])
   const hr = ws.addRow(['Subject', 'Marks', 'Grade']); styleHeader(hr)
   row.subjects.forEach((s) => ws.addRow([s.name, s.absent ? 'AB' : s.obtained ?? '', s.grade]))
@@ -129,8 +161,16 @@ export function parseStudentRows(data: Record<string, unknown>[]): { valid: Stud
     if (!name) errors.push({ row: rowNo, field: 'name', message: 'Name is required' })
     const roll = Number(r.roll ?? r.Roll)
     if (!Number.isInteger(roll) || roll < 1) errors.push({ row: rowNo, field: 'roll', message: 'Roll must be a positive integer' })
-    if (isValidStudentCode(code) && name && Number.isInteger(roll) && roll >= 1) {
-      valid.push({ student_code: code, name, class_name: String(r.class_name ?? r.Class ?? ''), section: String(r.section ?? r.Section ?? 'A'), group: String(r.group ?? r.Group ?? 'General'), roll })
+    // Section must come from the file: defaulting a blank section to 'A'
+    // would silently enrol a Section B student into Section A.
+    const section = String(r.section ?? r.Section ?? '').trim()
+    if (!section) errors.push({ row: rowNo, field: 'section', message: 'Section is required (e.g. A or B)' })
+    const genderRaw = String(r.gender ?? r.Gender ?? '').trim()
+    const gender = genderRaw ? ['Male', 'Female', 'Other'].find((g) => g.toLowerCase() === genderRaw.toLowerCase()) : undefined
+    if (genderRaw && !gender) errors.push({ row: rowNo, field: 'gender', message: `Gender "${genderRaw}" is not Male, Female or Other` })
+    const dob = String(r.date_of_birth ?? r['Date of Birth'] ?? '').trim()
+    if (isValidStudentCode(code) && name && Number.isInteger(roll) && roll >= 1 && section && (!genderRaw || gender)) {
+      valid.push({ student_code: code, name, class_name: String(r.class_name ?? r.Class ?? ''), section, group: String(r.group ?? r.Group ?? 'General'), roll, gender, date_of_birth: dob || undefined })
     }
   })
   return { valid, errors }
