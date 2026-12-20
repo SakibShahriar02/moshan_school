@@ -195,10 +195,10 @@ export default function BengaliReportCard({ student, examName, examYear, subject
         <span>সর্বমোট নম্বরঃ {toBnNum(totalMarks, 0)}</span>
         <span>মেধাক্রমঃ {meritPosition !== null ? toBn(meritPosition) : ''}</span>
       </div>
-      <p className="mt-3 text-sm">ফলাফল প্রকাশের তারিখঃ</p>
+      <p className="mt-10 text-sm">ফলাফল প্রকাশের তারিখঃ</p>
 
       {/* Signatures */}
-      <div className="mt-8 flex justify-between gap-4 text-sm">
+      <div className="mt-14 flex justify-between gap-4 text-sm">
         <div className="text-center">
           <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
         </div>
@@ -206,6 +206,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
         </div>
       </div>
+      {/* Hidden for now (user, 2026-12-21): <p className="mt-2 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী আইডি: {student.student_code}</p> */}
     </div>
   )
 }
