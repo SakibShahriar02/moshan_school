@@ -362,7 +362,18 @@ export default function ReportCard() {
 
   {/* Marks table */}
   <div className="overflow-x-auto print:overflow-visible">
-  <table className="mt-2 w-full border-collapse text-sm leading-[1.2]">
+  <table className="mt-2 w-full table-fixed border-collapse text-sm leading-[1.2]">
+    <colgroup>
+      <col style={{ width: '8%' }} />
+      <col style={{ width: '21%' }} />
+      <col style={{ width: '9%' }} />
+      {showMcq && <col style={{ width: '12.5%' }} />}
+      {showPractical && <col style={{ width: '12.5%' }} />}
+      <col style={{ width: '8%' }} />
+      <col style={{ width: '8%' }} />
+      <col style={{ width: '9%' }} />
+      <col style={{ width: '12%' }} />
+    </colgroup>
     <thead><tr>
       <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">No.</th>
       <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">Subject</th>
@@ -422,6 +433,7 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
+  <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p>
 </div>
     )
   }
