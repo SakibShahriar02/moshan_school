@@ -57,7 +57,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
   // print, with no webfont swap. Hind Siliguri (Google Fonts) stays as a
   // fallback for systems with no Bengali system font.
   const bnFont = { fontFamily: "'Nirmala UI', 'Noto Sans Bengali', 'Bangla MN', 'Hind Siliguri', sans-serif" }
-  const cell = 'border border-gray-800 px-2 py-0.5 text-center'
+  const cell = 'border border-gray-800 px-2 py-[3px] text-center'
   // Flatten grouped subjects into paper rows (the serial counts each paper,
   // like the sheet), keeping the combined total/grade/point on the first
   // paper row with a rowspan over the group's papers.
@@ -70,26 +70,26 @@ export default function BengaliReportCard({ student, examName, examYear, subject
     }
   })
   return (
-    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-6" style={bnFont}>
+    <div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-8 py-4 print:px-6 print:py-2" style={bnFont}>
       {/* Header: logo + school name — fixed sizes so display and print match. */}
       <div className="flex items-start gap-4">
-        <img src={logo} alt="School logo" className="h-16 w-16 shrink-0 object-contain" />
+        <img src={logo} alt="School logo" className="h-14 w-14 shrink-0 object-contain" />
         <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-[28px] font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
+          <h1 className="text-[26px] font-bold">{settings.school_name_bn || 'মশান মাধ্যমিক বিদ্যালয়'}</h1>
           <p className="mt-1 text-base">{settings.address || 'মিরপুর, কুষ্টিয়া।'}</p>
         </div>
-        <div className="w-16" />
+        <div className="w-14" />
       </div>
 
       {/* Established / mobile / EIIN + grading scale — wraps on phones so the
           grading table drops below instead of pushing the card off the edge. */}
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-4 text-sm">
+      <div className="mt-2 flex flex-wrap items-start justify-between gap-4 text-sm">
         <div className="pt-1">
           <p>স্থাপিতঃ {toBn(settings.established_year || '১৯৭২')} ইং</p>
           <p>মোবাইল নম্বরঃ {toBn(settings.phone || '')}</p>
         </div>
         <p className="pt-1 text-base">EIIN: {toBn(settings.eiin || '')}</p>
-        <table className="border-collapse text-sm">
+        <table className="border-collapse text-[13px] leading-[1.2]">
           <thead>
             <tr><th className={cell}>গ্রেড</th><th className={cell}>ব্যাপ্তি</th><th className={cell}>পয়েন্ট</th></tr>
           </thead>
@@ -116,10 +116,10 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       </div>
 
       {/* Exam title */}
-      <h2 className="mt-3 text-center text-lg font-bold">{bnExamName(examName, examYear)}</h2>
+      <h2 className="mt-2 text-center text-lg font-bold">{bnExamName(examName, examYear)}</h2>
 
       {/* Student line */}
-      <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm font-medium">
+      <div className="mt-2 flex flex-wrap justify-between gap-2 text-sm font-medium">
         <span>শিক্ষার্থীর নামঃ {student.full_name}</span>
         <span>শ্রেণিঃ {bnClassName(student.className)}</span>
         <span>শাখাঃ {bnSection(student.sectionName)}</span>
@@ -129,62 +129,62 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       {/* Marks table — scrolls sideways on a narrow screen instead of
           pushing the card (and the Roll / Merit lines) off the edge. */}
       <div className="overflow-x-auto print:overflow-visible">
-      <table className="mt-3 w-full border-collapse text-sm leading-[1.2]">
+      <table className="mt-2 w-full border-collapse text-sm leading-[1.2]">
         <thead>
           <tr>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-left">ক্রমিক</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-left">বিষয়ের নাম</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">রচনা</th>
-            {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">নৈর্ব্যক্তিক</th>}
-            {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">ব্যবহারিক</th>}
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">মোট</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">গ্রেড</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">পয়েন্ট</th>
-            <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">জি পি এ</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">ক্রমিক</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">বিষয়ের নাম</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">রচনা</th>
+            {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">নৈর্ব্যক্তিক</th>}
+            {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">ব্যবহারিক</th>}
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">মোট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">গ্রেড</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">পয়েন্ট</th>
+            <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">জি পি এ</th>
           </tr>
         </thead>
         <tbody>
           {flatRows.map((s, i) => (
             <tr key={s.key}>
-              <td className="border border-gray-800 px-2 py-1">{toBn(i + 1)}</td>
-              <td className="border border-gray-800 px-2 py-1">{s.nameBn || s.name}</td>
-              <td className="border border-gray-800 px-2 py-1 text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
-              {showMcq && <td className="border border-gray-800 px-2 py-1 text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
-              {showPractical && <td className="border border-gray-800 px-2 py-1 text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
+              <td className="border border-gray-800 px-2 py-[3px]">{toBn(i + 1)}</td>
+              <td className="border border-gray-800 px-2 py-[3px]">{s.nameBn || s.name}</td>
+              <td className="border border-gray-800 px-2 py-[3px] text-center">{s.written !== null ? toBnNum(s.written, 0) : ''}</td>
+              {showMcq && <td className="border border-gray-800 px-2 py-[3px] text-center">{s.mcq !== null ? toBnNum(s.mcq, 0) : ''}</td>}
+              {showPractical && <td className="border border-gray-800 px-2 py-[3px] text-center">{s.practical !== null ? toBnNum(s.practical, 0) : ''}</td>}
               {s.showTotal && (
                 <>
-                  <td className="border border-gray-800 px-2 py-1 text-center font-medium" rowSpan={s.totalSpan}>{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
-                  <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.totalSpan}>{s.grade ?? '—'}</td>
-                  <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.totalSpan}>{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
+                  <td className="border border-gray-800 px-2 py-[3px] text-center font-medium" rowSpan={s.totalSpan}>{s.total !== null ? toBnNum(s.total, 0) : '—'}</td>
+                  <td className="border border-gray-800 px-2 py-[3px] text-center" rowSpan={s.totalSpan}>{s.grade ?? '—'}</td>
+                  <td className="border border-gray-800 px-2 py-[3px] text-center" rowSpan={s.totalSpan}>{s.point !== null ? toBnNum(s.point, 1) : '—'}</td>
                 </>
               )}
               {i === 0 && (
-                <td className="border border-gray-800 px-2 py-1 text-center align-middle text-base font-bold" rowSpan={flatRows.length}>
+                <td className="border border-gray-800 px-2 py-[3px] text-center align-middle text-base font-bold" rowSpan={flatRows.length}>
                   {toBnNum(gpa, 2)}
                 </td>
               )}
             </tr>
           ))}
           <tr className="font-bold">
-            <td className="border border-gray-800 px-2 py-1 text-right" colSpan={3 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
-            <td className="border border-gray-800 px-2 py-1 text-center">{toBnNum(totalMarks, 0)}</td>
-            <td className="border border-gray-800 px-2 py-1" />
-            <td className="border border-gray-800 px-2 py-1" />
-            <td className="border border-gray-800 px-2 py-1" />
+            <td className="border border-gray-800 px-2 py-[3px] text-right" colSpan={3 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>মোট</td>
+            <td className="border border-gray-800 px-2 py-[3px] text-center">{toBnNum(totalMarks, 0)}</td>
+            <td className="border border-gray-800 px-2 py-[3px]" />
+            <td className="border border-gray-800 px-2 py-[3px]" />
+            <td className="border border-gray-800 px-2 py-[3px]" />
           </tr>
         </tbody>
       </table>
       </div>
 
       {/* Totals + merit + publish date */}
-      <div className="mt-6 flex justify-between text-sm">
+      <div className="mt-3 flex justify-between text-sm">
         <span>সর্বমোট নম্বরঃ {toBnNum(totalMarks, 0)}</span>
         <span>মেধাক্রমঃ {meritPosition !== null ? toBn(meritPosition) : ''}</span>
       </div>
-      <p className="mt-5 text-sm">ফলাফল প্রকাশের তারিখঃ</p>
+      <p className="mt-3 text-sm">ফলাফল প্রকাশের তারিখঃ</p>
 
       {/* Signatures */}
-      <div className="mt-12 flex justify-between gap-4 text-sm">
+      <div className="mt-8 flex justify-between gap-4 text-sm">
         <div className="text-center">
           <p className="border-t border-black px-8 pt-1">শ্রেণি শিক্ষকের স্বাক্ষর</p>
         </div>
@@ -192,6 +192,7 @@ export default function BengaliReportCard({ student, examName, examYear, subject
           <p className="border-t border-black px-8 pt-1">প্রধান শিক্ষকের স্বাক্ষর</p>
         </div>
       </div>
+      <p className="mt-2 text-center text-sm text-gray-500">গ্রেড: {grade} · শিক্ষার্থী: {student.full_name}</p>
     </div>
   )
 }
