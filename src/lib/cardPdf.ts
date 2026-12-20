@@ -1,8 +1,9 @@
 /**
  * Per-student report-card PDFs for the ZIP download.
  *
- * Each rendered card element is captured with html2canvas (the browser
- * shapes Bengali text itself, so the PDF matches the screen card) and
+ * Each rendered card element is captured with html-to-image (the
+ * browser's own layout/text engine, so Bengali shaping and glyph
+ * placement match Chrome print) and
  * placed on an A4 page with jsPDF. Both libraries load lazily so the
  * main bundle stays lean; they are only fetched when a ZIP download
  * starts.
@@ -44,27 +45,32 @@ export function cardZipFileName(examName: string, examYear: string | undefined, 
  * printed card's geometry exactly (see measurements below).
  */
 export async function elementToPdfBytes(el: HTMLElement): Promise<Uint8Array> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
+  const [{ toCanvas }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')])
   // Capture at the PRINT layout geometry measured from the school's
   // printed card (Chrome print-to-PDF): the card occupies 181mm of the
   // 210mm page (684 CSS px at 96dpi), table starting 20.8mm from the
-  // left edge and spanning 168.6mm, card top at 14.5mm. Capturing at
-  // that exact layout width with the print padding (24px sides, 8px
-  // top/bottom) reproduces the printed wrapping, row heights, gaps
-  // and text placement; placing the image 181mm wide at 14.5mm makes
-  // every landmark land where print puts it.
-  const canvas = await html2canvas(el, {
-    scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false,
-    windowWidth: 684,
-    onclone: (_doc, cloned) => {
-      cloned.style.width = '684px'
-      cloned.style.maxWidth = '684px'
-      cloned.style.padding = '8px 24px'
-      cloned.style.margin = '0'
-      cloned.style.boxShadow = 'none'
-      cloned.style.borderRadius = '0'
-    },
+  // left edge and spanning 168.6mm, card top at 14.5mm. The card is
+  // temporarily restyled to that exact layout (684px, print padding)
+  // and rendered with the browser's own text/layout engine
+  // (html-to-image, SVG foreignObject) — the same engine Chrome print
+  // uses, so Bengali glyph placement, wrapping, row heights and gaps
+  // match the printed card. (html2canvas was tried first: it places
+  // Bengali text with its own baseline math, shifting titles by
+  // several mm against print.)
+  const prev = {
+    width: el.style.width, maxWidth: el.style.maxWidth, padding: el.style.padding,
+    margin: el.style.margin, boxShadow: el.style.boxShadow, borderRadius: el.style.borderRadius,
+  }
+  Object.assign(el.style, {
+    width: '684px', maxWidth: '684px', padding: '8px 24px',
+    margin: '0 auto', boxShadow: 'none', borderRadius: '0',
   })
+  let canvas: HTMLCanvasElement
+  try {
+    canvas = await toCanvas(el, { pixelRatio: 2, backgroundColor: '#ffffff' })
+  } finally {
+    Object.assign(el.style, prev)
+  }
   const img = canvas.toDataURL('image/jpeg', 0.92)
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
   const pageW = 210, pageH = 297
