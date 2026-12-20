@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useSchoolName } from '../lib/useSchoolName'
 import { Card, CardHeader, Btn, BtnGhost, Select, Empty } from '../components/ui'
 import BengaliReportCard, { type BengaliSubjectRow, type BengaliSettings } from '../components/BengaliReportCard'
 import SearchableSelect from '../components/SearchableSelect'
 import { classOptions, filterResults, sectionOptions, studentOptions } from '../lib/reportCardFilters'
+import { cardPdfFileName, cardZipFileName, elementToPdfBytes } from '../lib/cardPdf'
+import { createZipBlob, type ZipFile } from '../lib/zip'
 
 export default function ReportCard() {
   const schoolName = useSchoolName()
@@ -36,6 +38,9 @@ export default function ReportCard() {
   const [bulk, setBulk] = useState<{ resultId: string; rows: BengaliSubjectRow[] }[] | null>(null)
   const [bulkLoading, setBulkLoading] = useState(false)
   const [examSubjectIds, setExamSubjectIds] = useState<{ id: string; subject_id: string }[]>([])
+  const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null)
+  const [pdfError, setPdfError] = useState<string | null>(null)
+  const bulkRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     supabase.from('exams').select('id,name,academic_year_id').then(({ data }) => setExams((data ?? []) as never))
@@ -254,6 +259,48 @@ export default function ReportCard() {
   }
 
 
+  // Download every card in the current class/section filter as its own
+  // PDF inside one zip, named by student, exam and year. Cards render
+  // through the same bulk view Print all uses, so the PDFs match the
+  // printed cards exactly.
+  const downloadZip = async () => {
+    if (!visibleResults.length || pdfProgress) return
+    setPdfError(null)
+    try {
+      if (!bulk) await loadAllCards()
+      // Wait for the bulk cards to paint and fonts to settle before capture.
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      await document.fonts?.ready
+      const els = bulkRef.current?.querySelectorAll<HTMLElement>('.print-area')
+      if (!els || els.length !== visibleResults.length) throw new Error('Cards are still loading — try again in a moment.')
+      const files: ZipFile[] = []
+      const failed: string[] = []
+      setPdfProgress({ done: 0, total: els.length })
+      for (let i = 0; i < els.length; i++) {
+        const r = visibleResults[i]
+        try {
+          const bytes = await elementToPdfBytes(els[i])
+          files.push({ name: cardPdfFileName({ studentName: r.enrollments.students.full_name, roll: r.enrollments.roll_number, sectionName: r.enrollments.sections.name, examName, examYear }), data: bytes })
+        } catch {
+          failed.push(r.enrollments.students.full_name)
+        }
+        setPdfProgress({ done: i + 1, total: els.length })
+      }
+      if (!files.length) throw new Error('No PDFs could be generated.')
+      const blob = createZipBlob(files)
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = cardZipFileName(examName, examYear, className, sectionName)
+      a.click()
+      URL.revokeObjectURL(a.href)
+      if (failed.length) setPdfError(`ZIP downloaded with ${files.length} PDFs; ${failed.length} failed (${failed.join(', ')}) — print those from their cards.`)
+    } catch (err) {
+      setPdfError(`Could not build the ZIP: ${err instanceof Error ? err.message : 'unknown error'}.`)
+    } finally {
+      setPdfProgress(null)
+    }
+  }
+
   const englishCard = (r: typeof results[number], rows: BengaliSubjectRow[]) => {
     const englishFlat = flatten(rows)
     return (
@@ -405,7 +452,7 @@ export default function ReportCard() {
         <CardHeader title="Select Student" sub="A4-printable report card with school header, subject marks, GPA, merit position and signature areas." />
         <div className="flex flex-wrap items-start gap-3 p-5">
           <Select value={examId} onChange={(e) => { setExamId(e.target.value); setSelected(null); setBulk(null); setClassName(''); setSectionName('') }}><option value="">Exam…</option>{exams.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
-          {classes.length > 1 && (
+          {results.length > 0 && (
             <Select value={className} onChange={(e) => applyFilter(e.target.value, '')} aria-label="Class">
               <option value="">All classes ({results.length})</option>
               {classes.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}
@@ -442,6 +489,9 @@ export default function ReportCard() {
             <Btn onClick={loadAllCards} disabled={bulkLoading}>{bulkLoading ? 'Loading cards…' : `Load all ${visibleResults.length} cards`}</Btn>
           )}
           {bulk && <Btn onClick={() => window.print()}>Print all {bulk.length} cards</Btn>}
+          {examId && visibleResults.length > 0 && (
+            <Btn onClick={downloadZip} disabled={bulkLoading || !!pdfProgress}>{pdfProgress ? `Making PDFs… ${pdfProgress.done}/${pdfProgress.total}` : `Download ${visibleResults.length} PDFs (ZIP)`}</Btn>
+          )}
           {bulk && <Btn onClick={() => setBulk(null)}>Back to single card</Btn>}
         </div>
         {examId && results.length > 0 && (
@@ -454,10 +504,12 @@ export default function ReportCard() {
         )}
         {cardError && <p className="px-5 pb-4 text-sm text-red-600">{cardError}</p>}
         {bulkError && <p className="px-5 pb-4 text-sm text-red-600">{bulkError}</p>}
+        {pdfError && <p className="px-5 pb-4 text-sm text-red-600">{pdfError}</p>}
+        {pdfProgress && <p className="px-5 pb-4 text-sm text-gray-500">Generating one PDF per student — keep this tab open until the ZIP downloads.</p>}
         {examId && results.length === 0 && <p className="px-5 pb-4 text-sm text-gray-500">No published results for this exam yet. Cards appear here after publishing; a result unlocked for correction disappears until it is re-published.</p>}
       </Card>
       {bulk ? (
-        <div className="space-y-8 print:space-y-0">
+        <div ref={bulkRef} className="space-y-8 print:space-y-0">
           {bulk.map((b, i) => { const r = results.find((x) => x.id === b.resultId); if (!r) return null; return (
             <div key={b.resultId} style={i < bulk.length - 1 ? { breakAfter: 'page', pageBreakAfter: 'always' } : undefined}>
               {format === 'bengali' ? bengaliCard(r, b.rows) : englishCard(r, b.rows)}
