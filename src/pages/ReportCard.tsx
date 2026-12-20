@@ -422,10 +422,10 @@ export default function ReportCard() {
     <span>Total Marks: {r.total_marks}</span>
     <span>Merit Position: {r.merit_position ?? '—'}</span>
   </div>
-  <p className="mt-3 text-sm">Date of Publication:</p>
+  <p className="mt-10 text-sm">Date of Publication:</p>
 
   {/* Signatures */}
-  <div className="mt-8 flex justify-between gap-4 text-sm">
+  <div className="mt-14 flex justify-between gap-4 text-sm">
     <div className="text-center">
       <p className="border-t border-black px-8 pt-1">Class Teacher</p>
     </div>
@@ -433,6 +433,7 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
+  {/* Hidden for now (user, 2026-12-21): <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p> */}
 </div>
     )
   }
