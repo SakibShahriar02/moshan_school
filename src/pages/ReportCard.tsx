@@ -362,7 +362,7 @@ export default function ReportCard() {
   {/* Totals + merit + publish date */}
   <div className="mt-3 flex justify-between text-sm">
     <span>Total Marks: {r.total_marks}</span>
-    <span>Merit Position: {r.passed ? (r.merit_position ?? '—') : '—'}</span>
+    <span>Merit Position: {r.merit_position ?? '—'}</span>
   </div>
   <p className="mt-3 text-sm">Date of Publication:</p>
 
@@ -375,6 +375,7 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
+  <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p>
 </div>
     )
   }
@@ -388,7 +389,7 @@ export default function ReportCard() {
       totalMarks={r.total_marks}
       gpa={r.gpa}
       grade={r.grade}
-      meritPosition={r.passed ? r.merit_position : null}
+      meritPosition={r.merit_position}
       gradingScale={gradingScale}
       settings={settings}
       showMcq={showMcq}
