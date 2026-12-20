@@ -189,7 +189,7 @@ export default function ReportCard() {
   const logo = `${import.meta.env.BASE_URL}images/school-logo.png`
   // Same font as the Bengali card, so both cards look identical.
   const cardFont = { fontFamily: "'Nirmala UI', 'Noto Sans Bengali', 'Bangla MN', 'Hind Siliguri', sans-serif" }
-  const gradeCell = 'border border-gray-800 px-2 py-0.5 text-center'
+  const gradeCell = 'border border-gray-800 px-2 py-[3px] text-center'
 
   // ---- Filters + print all ----------------------------------------------
   // Class and Section are separate filters (section-wise narrowing),
@@ -257,26 +257,26 @@ export default function ReportCard() {
   const englishCard = (r: typeof results[number], rows: BengaliSubjectRow[]) => {
     const englishFlat = flatten(rows)
     return (
-<div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-10 py-6" style={cardFont}>
+<div className="print-area mx-auto max-w-[210mm] bg-white text-black shadow rounded-lg px-8 py-4 print:px-6 print:py-2" style={cardFont}>
   {/* Header: logo + school name — same layout as the Bengali card. */}
   <div className="flex items-start gap-4">
-    <img src={logo} alt="School logo" className="h-16 w-16 shrink-0 object-contain" />
+    <img src={logo} alt="School logo" className="h-14 w-14 shrink-0 object-contain" />
     <div className="min-w-0 flex-1 text-center">
       <h1 className="text-[22px] font-bold text-navy-700">{schoolName}</h1>
       {settings.school_name_bn && <p className="mt-1 text-sm text-gray-500">{settings.school_name_bn}</p>}
       <p className="mt-1 text-base">{settings.address || 'Mirpur, Kushtia.'}</p>
     </div>
-    <div className="w-16" />
+    <div className="w-14" />
   </div>
 
   {/* Established / mobile / EIIN + grading scale — same as the Bengali card. */}
-  <div className="mt-3 flex flex-wrap items-start justify-between gap-4 text-sm">
+  <div className="mt-2 flex flex-wrap items-start justify-between gap-4 text-sm">
     <div className="pt-1">
       <p>Established: {settings.established_year || '1972'}</p>
       <p>Mobile: {settings.phone || ''}</p>
     </div>
     <p className="pt-1 text-base">EIIN: {settings.eiin || ''}</p>
-    <table className="border-collapse text-sm">
+    <table className="border-collapse text-[13px] leading-[1.2]">
       <thead>
         <tr><th className={gradeCell}>Grade</th><th className={gradeCell}>Range</th><th className={gradeCell}>Point</th></tr>
       </thead>
@@ -303,10 +303,10 @@ export default function ReportCard() {
   </div>
 
   {/* Exam title */}
-  <h2 className="mt-3 text-center text-lg font-bold">Academic Transcript — {examName}{examYear ? ` ${examYear}` : ''}</h2>
+  <h2 className="mt-2 text-center text-lg font-bold">Academic Transcript — {examName}{examYear ? ` ${examYear}` : ''}</h2>
 
   {/* Student line */}
-  <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm font-medium">
+  <div className="mt-2 flex flex-wrap justify-between gap-2 text-sm font-medium">
     <span>Student: {r.enrollments.students.full_name}</span>
     <span>Class: {r.enrollments.classes.name}</span>
     <span>Section: {r.enrollments.sections.name}</span>
@@ -315,59 +315,59 @@ export default function ReportCard() {
 
   {/* Marks table */}
   <div className="overflow-x-auto print:overflow-visible">
-  <table className="mt-3 w-full border-collapse text-sm leading-[1.2]">
+  <table className="mt-2 w-full border-collapse text-sm leading-[1.2]">
     <thead><tr>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-left">No.</th>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-left">Subject</th>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">Written</th>
-      {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">MCQ</th>}
-      {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">Practical</th>}
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">Total</th>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">Grade</th>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">Point</th>
-      <th className="border border-gray-800 border-b-2 px-2 py-1.5 whitespace-nowrap text-center">GPA</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">No.</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">Subject</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">Written</th>
+      {showMcq && <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">MCQ</th>}
+      {showPractical && <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">Practical</th>}
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">Total</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">Grade</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">Point</th>
+      <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-center">GPA</th>
     </tr></thead>
     <tbody>{englishFlat.length ? englishFlat.map((s, i) => (
       <tr key={s.key}>
-        <td className="border border-gray-800 px-2 py-1">{i + 1}</td>
-        <td className="border border-gray-800 px-2 py-1">{s.name}</td>
-        <td className="border border-gray-800 px-2 py-1 text-center">{s.written !== null ? s.written : ''}</td>
-        {showMcq && <td className="border border-gray-800 px-2 py-1 text-center">{s.mcq !== null ? s.mcq : ''}</td>}
-        {showPractical && <td className="border border-gray-800 px-2 py-1 text-center">{s.practical !== null ? s.practical : ''}</td>}
+        <td className="border border-gray-800 px-2 py-[3px]">{i + 1}</td>
+        <td className="border border-gray-800 px-2 py-[3px]">{s.name}</td>
+        <td className="border border-gray-800 px-2 py-[3px] text-center">{s.written !== null ? s.written : ''}</td>
+        {showMcq && <td className="border border-gray-800 px-2 py-[3px] text-center">{s.mcq !== null ? s.mcq : ''}</td>}
+        {showPractical && <td className="border border-gray-800 px-2 py-[3px] text-center">{s.practical !== null ? s.practical : ''}</td>}
         {s.showTotal && (
           <>
-            <td className="border border-gray-800 px-2 py-1 text-center font-medium" rowSpan={s.span}>{s.total ?? '—'}</td>
-            <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.span}>{s.grade ?? '—'}</td>
-            <td className="border border-gray-800 px-2 py-1 text-center" rowSpan={s.span}>{s.point !== null ? s.point : '—'}</td>
+            <td className="border border-gray-800 px-2 py-[3px] text-center font-medium" rowSpan={s.span}>{s.total ?? '—'}</td>
+            <td className="border border-gray-800 px-2 py-[3px] text-center" rowSpan={s.span}>{s.grade ?? '—'}</td>
+            <td className="border border-gray-800 px-2 py-[3px] text-center" rowSpan={s.span}>{s.point !== null ? s.point : '—'}</td>
           </>
         )}
         {i === 0 && (
-          <td className="border border-gray-800 px-2 py-1 text-center align-middle text-base font-bold" rowSpan={englishFlat.length}>
+          <td className="border border-gray-800 px-2 py-[3px] text-center align-middle text-base font-bold" rowSpan={englishFlat.length}>
             {r.gpa.toFixed(2)}
           </td>
         )}
       </tr>
     )) : <tr><td colSpan={7 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)} className="py-4 text-center text-gray-500">Subject-wise marks are recorded in result_subjects when results are published.</td></tr>}
     <tr className="font-bold">
-      <td className="border border-gray-800 px-2 py-1 text-right" colSpan={3 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>Total</td>
-      <td className="border border-gray-800 px-2 py-1 text-center">{r.total_marks}</td>
-      <td className="border border-gray-800 px-2 py-1" />
-      <td className="border border-gray-800 px-2 py-1" />
-      <td className="border border-gray-800 px-2 py-1" />
+      <td className="border border-gray-800 px-2 py-[3px] text-right" colSpan={3 + (showMcq ? 1 : 0) + (showPractical ? 1 : 0)}>Total</td>
+      <td className="border border-gray-800 px-2 py-[3px] text-center">{r.total_marks}</td>
+      <td className="border border-gray-800 px-2 py-[3px]" />
+      <td className="border border-gray-800 px-2 py-[3px]" />
+      <td className="border border-gray-800 px-2 py-[3px]" />
     </tr>
     </tbody>
   </table>
   </div>
 
   {/* Totals + merit + publish date */}
-  <div className="mt-6 flex justify-between text-sm">
+  <div className="mt-3 flex justify-between text-sm">
     <span>Total Marks: {r.total_marks}</span>
     <span>Merit Position: {r.passed ? (r.merit_position ?? '—') : '—'}</span>
   </div>
-  <p className="mt-5 text-sm">Date of Publication:</p>
+  <p className="mt-3 text-sm">Date of Publication:</p>
 
   {/* Signatures */}
-  <div className="mt-12 flex justify-between gap-4 text-sm">
+  <div className="mt-8 flex justify-between gap-4 text-sm">
     <div className="text-center">
       <p className="border-t border-black px-8 pt-1">Class Teacher</p>
     </div>
@@ -375,7 +375,7 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
-  <p className="mt-4 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p>
+  <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student: {r.enrollments.students.full_name}</p>
 </div>
     )
   }
