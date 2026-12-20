@@ -57,19 +57,26 @@ export async function elementToPdfBytes(el: HTMLElement): Promise<Uint8Array> {
   // match the printed card. (html2canvas was tried first: it places
   // Bengali text with its own baseline math, shifting titles by
   // several mm against print.)
-  const prev = {
-    width: el.style.width, maxWidth: el.style.maxWidth, padding: el.style.padding,
-    margin: el.style.margin, boxShadow: el.style.boxShadow, borderRadius: el.style.borderRadius,
-  }
-  Object.assign(el.style, {
+  // Capture a clone laid out in a real 684px-wide offscreen holder.
+  // Restyling the on-screen card in place was not enough: the capture
+  // library copied computed styles from the wider screen layout, so
+  // the clone laid out at 794px inside a 684px canvas and the right
+  // side (grading table, point/GPA columns) was clipped. A clone in
+  // a 684px holder lays out at print width from the start.
+  const holder = document.createElement('div')
+  holder.style.cssText = 'position:absolute;left:-9999px;top:0;width:684px;'
+  const clone = el.cloneNode(true) as HTMLElement
+  Object.assign(clone.style, {
     width: '684px', maxWidth: '684px', padding: '8px 24px',
-    margin: '0 auto', boxShadow: 'none', borderRadius: '0',
+    margin: '0', boxShadow: 'none', borderRadius: '0',
   })
+  holder.appendChild(clone)
+  document.body.appendChild(holder)
   let canvas: HTMLCanvasElement
   try {
-    canvas = await toCanvas(el, { pixelRatio: 2, backgroundColor: '#ffffff' })
+    canvas = await toCanvas(clone, { pixelRatio: 2, backgroundColor: '#ffffff', width: 684, height: clone.scrollHeight })
   } finally {
-    Object.assign(el.style, prev)
+    holder.remove()
   }
   const img = canvas.toDataURL('image/jpeg', 0.92)
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
