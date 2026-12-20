@@ -433,7 +433,6 @@ export default function ReportCard() {
       <p className="border-t border-black px-8 pt-1">Head Teacher</p>
     </div>
   </div>
-  <p className="mt-2 text-center text-sm text-gray-500">Grade: {r.grade} · Student ID: {r.enrollments.students.student_code}</p>
 </div>
     )
   }
