@@ -74,7 +74,8 @@ export async function exportTabulation(rows: TabulationRow[], school: string, me
  *  every section, so Roll alone cannot identify a student. */
 export function meritMatrix(rows: TabulationRow[]): (string | number)[][] {
   const header = ['Merit', 'Roll', 'Section', 'Student ID', 'Name', 'Group', 'Total', 'GPA', 'Result']
-  const body = rows.filter((r) => r.merit !== null).sort((a, b) => (a.merit ?? 0) - (b.merit ?? 0))
+  // Merit is section-wise (0024): group the list by section, rank order inside.
+  const body = rows.filter((r) => r.merit !== null).sort((a, b) => a.section.localeCompare(b.section) || (a.merit ?? 0) - (b.merit ?? 0))
     .map((r) => [r.merit ?? '', r.roll, r.section, r.studentCode, r.name, r.group, r.total, r.gpa ?? '', r.status])
   return [header, ...body]
 }
