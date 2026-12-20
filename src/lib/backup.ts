@@ -24,6 +24,7 @@ import m0019 from '../backup/migrations/0019_optional_component_pass.sql?raw'
 import m0020 from '../backup/migrations/0020_subject_sections.sql?raw'
 import m0021 from '../backup/migrations/0021_agriculture_subject.sql?raw'
 import m0023 from '../backup/migrations/0023_merit_for_failed.sql?raw'
+import m0024 from '../backup/migrations/0024_section_wise_merit.sql?raw'
 
 const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0001_init.sql', sql: m0001 },
@@ -49,6 +50,7 @@ const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0020_subject_sections.sql', sql: m0020 },
   { name: '0021_agriculture_subject.sql', sql: m0021 },
   { name: '0023_merit_for_failed.sql', sql: m0023 },
+  { name: '0024_section_wise_merit.sql', sql: m0024 },
 ]
 
 /** Tables in foreign-key-safe restore order (parents before children).
