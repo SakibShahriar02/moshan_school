@@ -129,7 +129,21 @@ export default function BengaliReportCard({ student, examName, examYear, subject
       {/* Marks table — scrolls sideways on a narrow screen instead of
           pushing the card (and the Roll / Merit lines) off the edge. */}
       <div className="overflow-x-auto print:overflow-visible">
-      <table className="mt-2 w-full border-collapse text-sm leading-[1.2]">
+      {/* Fixed layout with the printed card's column proportions, so
+          screen, print and the ZIP PDFs wrap subject names identically
+          (auto layout gave the subject column more width in captures). */}
+      <table className="mt-2 w-full table-fixed border-collapse text-sm leading-[1.2]">
+        <colgroup>
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '21%' }} />
+          <col style={{ width: '9%' }} />
+          {showMcq && <col style={{ width: '12.5%' }} />}
+          {showPractical && <col style={{ width: '12.5%' }} />}
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '12%' }} />
+        </colgroup>
         <thead>
           <tr>
             <th className="border border-gray-800 border-b-2 px-2 py-1 whitespace-nowrap text-left">ক্রমিক</th>
