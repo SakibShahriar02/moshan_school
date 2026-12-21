@@ -216,7 +216,7 @@ export default function ReportCard() {
   }
 
   const loadAllCards = async () => {
-    if (!visibleResults.length || !examSubjectIds.length) return
+    if (!visibleResults.length || !examSubjectIds.length) return []
     setBulkLoading(true); setBulkError(null)
     try {
       const resultIds = visibleResults.map((r) => r.id)
@@ -262,8 +262,10 @@ export default function ReportCard() {
         return { resultId: r.id, rows: buildRows(own, marksMap) }
       }))
       setSelected(null)
+      return ordered
     } catch (err) {
       setBulkError(`Could not load all cards: ${err instanceof Error ? err.message : 'unknown error'}. No cards were loaded — try again.`)
+      return []
     } finally {
       setBulkLoading(false)
     }
@@ -278,17 +280,25 @@ export default function ReportCard() {
     if (!visibleResults.length || pdfProgress) return
     setPdfError(null)
     try {
-      if (!bulk) await loadAllCards()
+      // The bulk view renders in print order (section → merit position),
+      // so each captured card's filename must come from that same order,
+      // resolved by result id. visibleResults is roll-ordered; pairing
+      // the two lists by index would name every PDF after a different
+      // student than the card inside it.
+      const ordered = bulk
+        ? bulk.map((b) => results.find((r) => r.id === b.resultId)).filter((r): r is typeof results[number] => !!r)
+        : await loadAllCards()
+      if (!ordered.length) throw new Error('Cards could not be loaded — try again in a moment.')
       // Wait for the bulk cards to paint and fonts to settle before capture.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       await document.fonts?.ready
       const els = bulkRef.current?.querySelectorAll<HTMLElement>('.print-area')
-      if (!els || els.length !== visibleResults.length) throw new Error('Cards are still loading — try again in a moment.')
+      if (!els || els.length !== ordered.length) throw new Error('Cards are still loading — try again in a moment.')
       const files: ZipFile[] = []
       const failed: string[] = []
       setPdfProgress({ done: 0, total: els.length })
       for (let i = 0; i < els.length; i++) {
-        const r = visibleResults[i]
+        const r = ordered[i]
         try {
           const bytes = await elementToPdfBytes(els[i])
           files.push({ name: cardPdfFileName({ studentName: r.enrollments.students.full_name, roll: r.enrollments.roll_number, sectionName: r.enrollments.sections.name, examName, examYear }), data: bytes })
