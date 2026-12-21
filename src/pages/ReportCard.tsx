@@ -242,7 +242,18 @@ export default function ReportCard() {
       ])
       const subjectIdOf: Record<string, string> = {}
       examSubjectIds.forEach((es) => { subjectIdOf[es.id] = es.subject_id })
-      setBulk(visibleResults.map((r) => {
+      // Print-all order: by section, then merit position (1st first);
+      // students without a merit rank last, roll breaks ties.
+      const ordered = [...visibleResults].sort((a, b) => {
+        const sa = a.enrollments.sections?.name ?? ''
+        const sb = b.enrollments.sections?.name ?? ''
+        if (sa !== sb) return sa.localeCompare(sb)
+        const ma = a.merit_position ?? Number.MAX_SAFE_INTEGER
+        const mb = b.merit_position ?? Number.MAX_SAFE_INTEGER
+        if (ma !== mb) return ma - mb
+        return (a.enrollments.roll_number ?? 0) - (b.enrollments.roll_number ?? 0)
+      })
+      setBulk(ordered.map((r) => {
         const marksMap: MarksMap = {}
         ;(allMarks as { enrollment_id: string; exam_subject_id: string; cq: number | null; mcq: number | null; practical: number | null; written: number | null }[])
           .filter((m) => m.enrollment_id === r.enrollment_id)
