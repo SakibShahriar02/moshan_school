@@ -15,6 +15,13 @@ export interface CardPdfNameParts {
   sectionName: string
   examName: string
   examYear?: string
+  /**
+   * Section-wise merit rank. When provided (null = unranked), the
+   * filename starts with "<Section>-<rank>" so an extracted ZIP
+   * folder sorts in merit order, matching Print all. Omit it to
+   * keep the plain student-first name.
+   */
+  meritPosition?: number | null
 }
 
 /** Characters Windows/macOS reject in file names. */
@@ -26,12 +33,19 @@ export function sanitizeFileName(name: string): string {
  * One PDF per student, named by student, exam and year, e.g.
  * "Samira Khatun - Roll 02 - Section B - Pre-selection Examination 2026.pdf".
  * Roll + section ride along so two students with the same name in one
- * zip never collide.
+ * zip never collide. With a merit rank the name leads with
+ * "<Section>-<rank>" ("B-01 - Samira Khatun - ..."): the ZIP archive
+ * already stores cards in merit order, but file explorers sort an
+ * extracted folder by name, and the prefix keeps that folder in
+ * merit order too. Unranked students sort last in their section.
  */
 export function cardPdfFileName(p: CardPdfNameParts): string {
   const roll = String(p.roll).padStart(2, '0')
   const exam = p.examYear ? `${p.examName} ${p.examYear}` : p.examName
-  return sanitizeFileName(`${p.studentName} - Roll ${roll} - Section ${p.sectionName} - ${exam}.pdf`)
+  const meritPrefix = p.meritPosition === undefined
+    ? ''
+    : `${p.sectionName}-${p.meritPosition == null ? 'ZZ' : String(p.meritPosition).padStart(2, '0')} - `
+  return sanitizeFileName(`${meritPrefix}${p.studentName} - Roll ${roll} - Section ${p.sectionName} - ${exam}.pdf`)
 }
 
 export function cardZipFileName(examName: string, examYear: string | undefined, className: string, sectionName: string): string {
