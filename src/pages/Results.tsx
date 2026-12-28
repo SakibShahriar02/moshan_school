@@ -8,7 +8,7 @@ const FLOW = ['draft', 'submitted', 'approved', 'published', 'locked'] as const
 export default function Results() {
   const [exams, setExams] = useState<{ id: string; name: string; academic_year_id: string }[]>([])
   const [examId, setExamId] = useState('')
-  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string }; sections: { name: string } } }[]>([])
+  const [results, setResults] = useState<{ id: string; total_marks: number; gpa: number; grade: string; status: string; passed: boolean; merit_position: number | null; enrollments: { roll_number: number; students: { full_name: string; student_code: string }; classes: { name: string; level: number }; sections: { name: string } } }[]>([])
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -28,7 +28,7 @@ export default function Results() {
     let err: { message: string } | null = null
     for (let from = 0; ; from += 1000) {
       const { data, error: pageErr } = await supabase.from('results')
-        .select('id,total_marks,gpa,grade,status,passed,merit_position,enrollments(roll_number,students(full_name,student_code),classes(name),sections(name))')
+        .select('id,total_marks,gpa,grade,status,passed,merit_position,enrollments(roll_number,students(full_name,student_code),classes(name,level),sections(name))')
         .eq('exam_id', examId)
         .order('merit_position', { ascending: true, nullsFirst: false })
         .order('total_marks', { ascending: false })
@@ -38,7 +38,28 @@ export default function Results() {
       all.push(...(data ?? []))
       if (!data || data.length < 1000) break
     }
-    if (err) setError(err.message); else { setError(null); setResults(all as never) }
+    if (err) setError(err.message)
+    else {
+      setError(null)
+      // Display order: class, then section, then merit. Merit is
+      // section-wise (0024), so ordering by merit alone interleaves
+      // the sections (A1, B1, A2, B2…) and reads as if the ranks were
+      // class-wide. Grouping matches Print all and the Merit List.
+      // Unranked results sit last in their section; total, then roll,
+      // break ties inside a shared rank.
+      const sorted = (all as typeof results).sort((a, b) => {
+        const byClass = (a.enrollments.classes.level ?? 0) - (b.enrollments.classes.level ?? 0)
+        if (byClass !== 0) return byClass
+        const bySection = a.enrollments.sections.name.localeCompare(b.enrollments.sections.name)
+        if (bySection !== 0) return bySection
+        const ma = a.merit_position ?? Number.MAX_SAFE_INTEGER
+        const mb = b.merit_position ?? Number.MAX_SAFE_INTEGER
+        if (ma !== mb) return ma - mb
+        if (a.total_marks !== b.total_marks) return b.total_marks - a.total_marks
+        return a.enrollments.roll_number - b.enrollments.roll_number
+      })
+      setResults(sorted)
+    }
     setLoading(false)
   }
   useEffect(() => { load() }, [examId])
