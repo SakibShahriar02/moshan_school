@@ -28,6 +28,8 @@ export interface TabulationResult {
   gpa: number | null
   merit: number | null
   passed: boolean
+  // Workflow status (published, locked…). Optional for fixtures.
+  status?: string
 }
 
 export interface TabulationResultSubject {
@@ -104,6 +106,7 @@ export function buildTabulationRows(
       gpa: r.gpa,
       merit: r.merit,
       status: r.passed ? 'Pass' : 'Fail',
+      resultStatus: r.status ?? '',
     }))
     .sort((a, b) => a.section.localeCompare(b.section) || a.roll - b.roll)
 }
@@ -125,11 +128,11 @@ async function pageAll<T>(make: (from: number, to: number) => PromiseLike<{ data
  */
 export async function loadTabulationRows(examId: string, classId: string): Promise<TabulationRow[]> {
   const { data, error: err } = await supabase.from('results')
-    .select('id,enrollment_id,total_marks,gpa,passed,merit_position,enrollments!inner(roll_number,class_id,students(full_name,student_code),sections(name),groups(name))')
+    .select('id,enrollment_id,total_marks,gpa,passed,status,merit_position,enrollments!inner(roll_number,class_id,students(full_name,student_code),sections(name),groups(name))')
     .eq('exam_id', examId).eq('enrollments.class_id', classId)
   if (err) throw new Error(err.message)
   type ResultRow = {
-    id: string; enrollment_id: string; total_marks: number; gpa: number | null; passed: boolean; merit_position: number | null
+    id: string; enrollment_id: string; total_marks: number; gpa: number | null; passed: boolean; status: string; merit_position: number | null
     enrollments: { roll_number: number; students: { full_name: string; student_code: string }; sections: { name: string } | null; groups: { name: string } | null }
   }
   const results: TabulationResult[] = ((data ?? []) as unknown as ResultRow[]).map((r) => ({
@@ -144,6 +147,7 @@ export async function loadTabulationRows(examId: string, classId: string): Promi
     gpa: r.gpa === null ? null : Number(r.gpa),
     merit: r.merit_position,
     passed: r.passed,
+    status: r.status,
   }))
   if (!results.length) return []
 
