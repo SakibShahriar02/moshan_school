@@ -19,6 +19,7 @@ import ExcelPage from './pages/ExcelPage'
 import Users from './pages/Users'
 import AuditLogs from './pages/AuditLogs'
 import Settings from './pages/Settings'
+import Help from './pages/Help'
 import type { Role } from './lib/supabase'
 import { Loading } from './components/ui'
 
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="users" element={<RequireAuth roles={['admin']}><Users /></RequireAuth>} />
         <Route path="audit-logs" element={<RequireAuth roles={['admin', 'head_teacher']}><AuditLogs /></RequireAuth>} />
         <Route path="settings" element={<RequireAuth roles={['admin']}><Settings /></RequireAuth>} />
+        <Route path="help" element={<Help />} />
         <Route path="*" element={<div className="p-8 text-sm text-gray-500">Page not found.</div>} />
       </Route>
     </Routes>
