@@ -63,7 +63,9 @@ export default function Tabulation() {
                 <td className="px-5 py-3">{r.gpa?.toFixed(2) ?? '—'}</td>
                 <td className="px-5 py-3">{r.merit ?? '—'}</td>
                 <td className="px-5 py-3"><Badge tone={r.status === 'Pass' ? 'green' : 'red'}>{r.status}</Badge></td>
-                <td className="px-5 py-3 capitalize">{r.status}</td>
+                {/* Workflow status (published/locked), not the Pass/Fail
+                    outcome already shown in the Result column. */}
+                <td className="px-5 py-3 capitalize">{r.resultStatus || '—'}</td>
               </tr>))}</tbody>
           </table></div>)}
       </Card>
