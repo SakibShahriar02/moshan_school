@@ -8,6 +8,10 @@ export interface TabulationRow {
   section: string
   subjects: { name: string; obtained: number | null; grade: string; absent: boolean }[]
   total: number; gpa: number | null; merit: number | null; status: string
+  // The result's workflow status (published, locked…), kept apart
+  // from `status` above, which is the Pass/Fail outcome. Optional so
+  // export fixtures built before it existed stay valid.
+  resultStatus?: string
 }
 
 function styleHeader(row: ExcelJS.Row) {
