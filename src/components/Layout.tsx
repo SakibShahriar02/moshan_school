@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Users, GraduationCap, CalendarDays, Layers, BookOpen, ClipboardList, ListChecks, PenLine, BarChart3, FileText, Printer, FileSpreadsheet, UserCog, ScrollText, Settings, LifeBuoy, LogOut, School, Menu, X } from 'lucide-react'
+import { LayoutDashboard, Users, GraduationCap, CalendarDays, Layers, BookOpen, ClipboardList, ListChecks, PenLine, BarChart3, FileText, Printer, FileSpreadsheet, UserCog, ScrollText, Settings, LifeBuoy, ArrowUpCircle, LogOut, School, Menu, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { confirmLeaveIfUnsaved } from '../lib/unsaved'
 import { supabase } from '../lib/supabase'
@@ -24,6 +24,7 @@ const NAV = [
   { to: '/users', label: 'User Management', icon: UserCog, roles: ['admin'] },
   { to: '/audit-logs', label: 'Audit Logs', icon: ScrollText, roles: ['admin', 'head_teacher'] },
   { to: '/settings', label: 'School Settings', icon: Settings, roles: ['admin'] },
+  { to: '/promote', label: 'Promote to Next Year', icon: ArrowUpCircle, roles: ['admin'] },
   { to: '/help', label: 'Help & Guidance', icon: LifeBuoy, roles: ['admin', 'teacher', 'head_teacher'] },
 ]
 
