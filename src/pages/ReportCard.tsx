@@ -301,7 +301,7 @@ export default function ReportCard() {
         const r = ordered[i]
         try {
           const bytes = await elementToPdfBytes(els[i])
-          files.push({ name: cardPdfFileName({ studentName: r.enrollments.students.full_name, roll: r.enrollments.roll_number, sectionName: r.enrollments.sections.name, examName, examYear }), data: bytes })
+          files.push({ name: cardPdfFileName({ studentName: r.enrollments.students.full_name, roll: r.enrollments.roll_number, sectionName: r.enrollments.sections.name, examName, examYear, meritPosition: r.merit_position }), data: bytes })
         } catch {
           failed.push(r.enrollments.students.full_name)
         }
