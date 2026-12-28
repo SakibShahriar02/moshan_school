@@ -3,9 +3,9 @@ import { buildTabulationRows, type TabulationResult, type TabulationResultSubjec
 import { tabulationMatrix } from './excel'
 
 const results: TabulationResult[] = [
-  { id: 'r-samira', enrollmentId: 'e-samira', roll: 2, section: 'B', name: 'Samira Khatun', studentCode: 'MHS002', group: 'General', total: 652, gpa: 4.44, merit: 1, passed: true },
+  { id: 'r-samira', enrollmentId: 'e-samira', roll: 2, section: 'B', name: 'Samira Khatun', studentCode: 'MHS002', group: 'General', total: 652, gpa: 4.44, merit: 1, passed: true, status: 'locked' },
   { id: 'r-boy', enrollmentId: 'e-boy', roll: 1, section: 'A', name: 'Boy One', studentCode: 'MHS101', group: 'General', total: 545, gpa: 3.5, merit: 2, passed: true },
-  { id: 'r-absent', enrollmentId: 'e-absent', roll: 3, section: 'A', name: 'Absent Boy', studentCode: 'MHS103', group: 'General', total: 343, gpa: 0, merit: null, passed: false },
+  { id: 'r-absent', enrollmentId: 'e-absent', roll: 3, section: 'A', name: 'Absent Boy', studentCode: 'MHS103', group: 'General', total: 343, gpa: 0, merit: 3, passed: false },
 ]
 
 function rs(resultId: string, code: string, name: string, obtained: number, grade: string, combinedCode: string | null = null, combinedName: string | null = null): TabulationResultSubject {
@@ -31,7 +31,8 @@ const resultSubjects: TabulationResultSubject[] = [
   rs('r-boy', 'REL8', 'Religion', 55, 'B'),
   rs('r-boy', 'ICT8', 'Information and Communication Technology', 35, 'A'),
   rs('r-boy', 'AGR8', 'Agriculture', 30, 'A-'),
-  // Absent boy: Mathematics absent (stored 0/F), failed, no merit.
+  // Absent boy: Mathematics absent (stored 0/F), failed — merit 3 under
+  // 0023 (passed students ranked first, then failed by total).
   rs('r-absent', 'BAN1', 'Bangla 1st Paper', 90, 'C', 'BAN', 'Bangla'),
   rs('r-absent', 'ENG1', 'English 1st Paper', 80, 'C', 'ENG', 'English'),
   rs('r-absent', 'MAT8', 'Mathematics', 0, 'F'),
@@ -70,10 +71,19 @@ describe('buildTabulationRows', () => {
     })
   })
 
-  it('marks absence from the marks, and keeps failed merit empty', () => {
+  it('carries the workflow status apart from the Pass/Fail outcome', () => {
+    const samira = rows.find((r) => r.studentCode === 'MHS002')!
+    expect(samira.status).toBe('Pass')
+    expect(samira.resultStatus).toBe('locked')
+    // Fixtures without a workflow status stay blank, never Pass/Fail.
+    const boy = rows.find((r) => r.studentCode === 'MHS101')!
+    expect(boy.resultStatus).toBe('')
+  })
+
+  it('marks absence from the marks, and carries the failed merit rank', () => {
     const absent = rows.find((r) => r.studentCode === 'MHS103')!
     expect(absent.subjects.find((s) => s.name === 'Mathematics')).toMatchObject({ obtained: 0, grade: 'F', absent: true })
-    expect(absent.merit).toBeNull()
+    expect(absent.merit).toBe(3)
     expect(absent.status).toBe('Fail')
   })
 })
@@ -96,7 +106,7 @@ describe('tabulationMatrix', () => {
     expect(boyRow[agrCol]).toBe(30)
     expect(absentRow[matCol]).toBe('AB')
     expect(samiraRow[header.indexOf('Total')]).toBe(652)
-    expect(absentRow[header.indexOf('Merit')]).toBe('')
+    expect(absentRow[header.indexOf('Merit')]).toBe(3)
   })
 
   it('produces no subject columns when no subjects were joined', () => {
